@@ -10,7 +10,7 @@ Install the official CodeQL CLI bundle, including the C++ query packs, separatel
 
 ## Commands and contracts
 
-`task check-lvl1`, `task check-lvl2`, and `task check-lvl3` are cumulative and sequential. Each check executes once per batch. Run a single tool as `task check:clang-tidy` (likewise `clazy`, `cppcheck`, `asan-ubsan`, `codeql`, `valgrind`, `coverage`, `fuzz`, `dependencies`, `secrets-tree`, `secrets-history`, `clang-format`, `qmlformat`, `qmllint`, `cmake-format`, `cmake-lint`, `actionlint`, `build`, `tests`).
+`task check-lvl1`, `task check-lvl2`, and `task check-lvl3` are cumulative and run independent work concurrently. Each check executes once per batch. Run a single tool as `task check:clang-tidy` (likewise `clazy`, `cppcheck`, `asan-ubsan`, `codeql`, `valgrind`, `coverage`, `fuzz`, `dependencies`, `secrets-tree`, `secrets-history`, `clang-format`, `qmlformat`, `qmllint`, `cmake-format`, `cmake-lint`, `actionlint`, `build`, `tests`).
 
 Level 1: C++/QML/CMake formatting, CMake lint, Actionlint, working-tree secrets, incremental warning-enabled build, generated Qt qmllint target, four headless tests. It needs no network. A warm run should aim below a minute; cold builds take longer.
 
@@ -18,11 +18,11 @@ Level 2 adds clang-tidy (including Clang Static Analyzer), Clazy levels 0–1, C
 
 Checks never format sources. `task format` remains the explicit C++ formatting action; use the configured Qt 6 qmlformat path and cmake-format explicitly when adopting changes. Build/test/install tasks remain compatible. CMake presets isolate dev, analysis, release, asan-ubsan, coverage and fuzz outputs below `build/`. Release has no runtime instrumentation. Qt tools are exported from the configured Qt6 imported targets; Qt 5 wrappers on PATH are not used. Analyzer inputs come from application and test entries in the compilation database after the generated metadata build; generated translation units are excluded.
 
-Defaults are two build jobs (`CHECK_JOBS` overrides). `python3 tooling/checks.py lvl3 --timeout 1800 --fuzz-seconds 1800` exposes time budgets. Fuzzing uses seed 12345, persistent corpus/crashes in `.cache/fuzz`, and key/sensor decoders with arbitrary UTF-8 and 32-bit parameters. Reproduce a crash with `build/fuzz/fuzz_decoder .cache/fuzz/crashes/<input>`. Coverage is informational; no percentage gate is imposed.
+The default job budget uses available CPUs, affinity, and Linux CPU quotas. Use `--jobs` or `CHECK_JOBS` to lower it. Use `--jobs 1` for serial work. For a direct build, run `CMAKE_BUILD_PARALLEL_LEVEL="$(python3 tooling/jobs.py)" cmake --build --preset dev`. `python3 tooling/checks.py lvl3 --timeout 1800 --fuzz-seconds 1800` exposes time budgets. Fuzzing uses seed 12345, persistent corpus/crashes in `.cache/fuzz`, and key/sensor decoders with arbitrary UTF-8 and 32-bit parameters. Reproduce a crash with `build/fuzz/fuzz_decoder .cache/fuzz/crashes/<input>`. Coverage is informational; no percentage gate is imposed.
 
 ## Reports and interpretation
 
-Each invocation writes `reports/<UTC timestamp>/summary.md`, schema-versioned `summary.json`, logs and native reports. `reports/latest` points to the most recent run. Reports include commit/dirty state, environment, durations and tool versions. Statuses are `passed`, `findings`, `error` (including absent tools/network/timeouts) and `blocked` for failed shared build prerequisites. Finding counts are null unless a native format supports reliable counting. Any nonpassed required check fails the batch. Independent checks continue after failures. A nonblocking filesystem lock rejects overlapping runs sharing this checkout. Do not run manual builds concurrently with a batch.
+Each invocation writes `reports/<UTC timestamp>/summary.md`, schema-versioned `summary.json`, logs and native reports. `reports/latest` points to the most recent run. Reports include commit/dirty state, environment, durations, tool versions and separate shared prerequisite logs. Batch wall time includes overlapping work. Statuses are `passed`, `findings`, `error` (including absent tools/network/timeouts) and `blocked` for failed shared build prerequisites. Finding counts are null unless a native format supports reliable counting. Any nonpassed required check fails the batch. Independent checks continue after failures. A nonblocking filesystem lock rejects overlapping runs sharing this checkout. Do not run manual builds concurrently with a batch.
 
 Gitleaks reports and console matches are fully redacted. Working-tree scanning copies tracked and nonignored untracked files to a temporary directory, excluding generated outputs; ignored source inputs require explicit inclusion in your project policy. History scans all local refs; CI fetches complete history. Keep reports private when investigating source/security findings even with secret redaction.
 
@@ -36,7 +36,7 @@ Clang Static Analyzer runs through clang-tidy: do not duplicate it with scan-bui
 
 ## Nightly LAN server example
 
-Level 3 is local only. Use an isolated checkout on `ci.local` with two cores and 16 GB RAM, persistent `.cache` and reports. CodeQL starts with one analysis thread and a 6144 MB analysis RAM budget. Measure wall time and peak RSS with `/usr/bin/time -v task check-lvl3`; this is process-tree accounting, not a complete system memory measurement. Do not overlap runs. Ensure the server has tools/query packs and the intended source revision before scheduling.
+Level 3 is local only. Use an isolated checkout on `ci.local` with two cores and 16 GB RAM, persistent `.cache` and reports. CodeQL analysis uses its allocated CPU slots and a 6144 MB analysis RAM budget. Measure wall time and peak RSS with `/usr/bin/time -v task check-lvl3`; this is process-tree accounting, not a complete system memory measurement. Do not overlap runs. Ensure the server has tools/query packs and the intended source revision before scheduling.
 
 Example user service `~/.config/systemd/user/strata-checks.service` (replace paths):
 
@@ -47,7 +47,6 @@ Description=Strata nightly checks
 Type=oneshot
 TimeoutStartSec=6h
 WorkingDirectory=/srv/checkouts/strata-app
-Environment=CHECK_JOBS=2
 Environment=DEBUGINFOD_URLS=https://debuginfod.archlinux.org
 Environment=PATH=/opt/codeql:/usr/local/bin:/usr/bin
 ExecStart=/usr/bin/python3 tooling/checks.py lvl3

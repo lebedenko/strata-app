@@ -71,12 +71,12 @@ show_key_positions = false
 ## Quality checks
 
 Run `task check-lvl1` locally, `task check-lvl2` for CI analysis, or
-`task check-lvl3` for sequential nightly diagnostics. Levels are cumulative;
+`task check-lvl3` for nightly diagnostics. Levels are cumulative;
 individual tools use `task check:clang-tidy`, `task check:asan-ubsan`, etc.
 Install prerequisites described in [the reusable guide](docs/cpp-qt-qml-tools.md).
 Checks preserve source files and save logs, native results and JSON summaries in
 ignored `reports/`; inspect `reports/latest/summary.md` after any failure.
-Missing tools fail explicitly. Default build parallelism is two (`CHECK_JOBS`).
+Missing tools fail explicitly. Checks and builds share a CPU budget based on available CPUs (`CHECK_JOBS` can lower it).
 The same guide can be kept at `~/Documents/cpp-qt-qml-tools.md` for other projects;
 repository checks do not depend on that external copy.
 

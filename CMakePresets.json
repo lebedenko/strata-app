@@ -83,38 +83,31 @@
   "buildPresets": [
     {
       "name": "dev",
-      "configurePreset": "dev",
-      "jobs": 2
+      "configurePreset": "dev"
     },
     {
       "name": "analysis",
-      "configurePreset": "analysis",
-      "jobs": 2
+      "configurePreset": "analysis"
     },
     {
       "name": "release",
-      "configurePreset": "release",
-      "jobs": 2
+      "configurePreset": "release"
     },
     {
       "name": "asan-ubsan",
-      "configurePreset": "asan-ubsan",
-      "jobs": 2
+      "configurePreset": "asan-ubsan"
     },
     {
       "name": "coverage",
-      "configurePreset": "coverage",
-      "jobs": 2
+      "configurePreset": "coverage"
     },
     {
       "name": "fuzz",
-      "configurePreset": "fuzz",
-      "jobs": 2
+      "configurePreset": "fuzz"
     },
     {
       "name": "codeql",
       "configurePreset": "codeql",
-      "jobs": 2,
       "cleanFirst": true
     }
   ],

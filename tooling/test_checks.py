@@ -12,6 +12,66 @@ from checks import CheckFailure, LEVELS, Runner
 
 
 class RunnerTests(unittest.TestCase):
+    def test_budget_and_overrides(self):
+        from jobs import job_budget
+
+        with patch('jobs.available_cpus', return_value=8), patch.dict('os.environ', {'CHECK_JOBS': '3'}):
+            self.assertEqual(job_budget(), 3)
+            self.assertEqual(job_budget(6), 6)
+            self.assertEqual(job_budget(12), 8)
+            with self.assertRaises(ValueError):
+                job_budget(0)
+
+    def test_affinity_and_inherited_cpu_quota(self):
+        from jobs import available_cpus
+
+        files = {
+            '/proc/self/cgroup': '0::/runner/task',
+            '/sys/fs/cgroup/runner/task/cpu.max': 'max 100000',
+            '/sys/fs/cgroup/runner/cpu.max': '250000 100000',
+        }
+
+        def read(path):
+            if str(path) not in files:
+                raise FileNotFoundError(path)
+            return files[str(path)]
+
+        with patch('jobs.os.sched_getaffinity', return_value=set(range(8))), \
+                patch('jobs.Path.read_text', autospec=True, side_effect=read):
+            self.assertEqual(available_cpus(), 2)
+            files['/sys/fs/cgroup/runner/cpu.max'] = '50000 100000'
+            self.assertEqual(available_cpus(), 1)
+
+    def test_allocations_share_one_budget(self):
+        with tempfile.TemporaryDirectory() as directory, patch('checks.job_budget', return_value=2):
+            runner = Runner(Path(directory), jobs=2)
+            with runner.allocation(1):
+                with runner.allocation(4) as jobs:
+                    self.assertEqual(jobs, 1)
+                    self.assertEqual(runner.free, 0)
+            self.assertEqual(runner.free, runner.jobs)
+
+    def test_shared_dev_configure_runs_once_and_build_failure_isolated(self):
+        with tempfile.TemporaryDirectory() as directory, patch('checks.job_budget', return_value=2):
+            runner = Runner(Path(directory))
+            original_check = runner.check
+
+            def check(name):
+                if name == 'qmlformat':
+                    self.assertEqual(runner.require('dev-configure'), Path(directory))
+                else:
+                    original_check(name)
+
+            with patch.object(runner, 'configure', return_value=Path(directory)) as configure, \
+                    patch.object(runner, 'build', side_effect=CheckFailure('error', 'fixture build')), \
+                    patch.object(runner, 'check', side_effect=check), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.execute(['qmlformat', 'build', 'tests']), 1)
+            configure.assert_called_once_with('dev')
+            self.assertEqual(list(runner.results), ['qmlformat', 'build', 'tests'])
+            self.assertEqual(runner.results['qmlformat']['status'], 'passed')
+            self.assertEqual(runner.results['build']['status'], 'error')
+            self.assertEqual(runner.results['tests']['status'], 'blocked')
+
     def test_cumulative_checks_are_unique(self):
         for level in range(1, 4):
             names = sum(LEVELS[:level], [])
@@ -49,7 +109,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_scanner_failure_and_interrupt_retain_reports(self):
         with tempfile.TemporaryDirectory() as directory:
-            runner = Runner(Path(directory))
+            runner = Runner(Path(directory), jobs=1)
             def check(name):
                 if name == 'network':
                     runner.run(['python3', '-c', 'raise SystemExit(3)'])

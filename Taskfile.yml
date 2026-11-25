@@ -16,19 +16,19 @@ tasks:
     desc: Build all targets with Ninja
     deps: [configure]
     cmds:
-      - ninja -C build
+      - ninja -C build -j "$(python3 tooling/jobs.py)"
 
   debug:
     desc: Build in Debug mode with Address and Undefined sanitizers
     cmds:
       - cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - ninja -C build-debug
+      - ninja -C build-debug -j "$(python3 tooling/jobs.py)"
 
   test:
     desc: Run unit test suite
     deps: [build]
     cmds:
-      - ctest --test-dir build --output-on-failure
+      - ctest --test-dir build --parallel "$(python3 tooling/jobs.py)" --output-on-failure
 
   format:
     desc: Format C++ source files with clang-format
@@ -42,7 +42,6 @@ tasks:
 
   lint:
     desc: Run clang-tidy on source files
-    deps: [configure]
     cmds:
       - python3 tooling/checks.py clang-tidy
 
