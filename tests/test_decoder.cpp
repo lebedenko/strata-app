@@ -31,14 +31,39 @@ void test_home_row_mods() {
     // LGUI + A
     auto kHrm = KeycodeDecoder::decode("home_row_mo", 0x000700e3, 0x00070004);
     TEST_ASSERT(kHrm.primaryLabel == "A");
-    TEST_ASSERT(kHrm.secondaryLabel == "GUI");
+    TEST_ASSERT(kHrm.secondaryLabel == "L_GUI");
     TEST_ASSERT(kHrm.category == "mod");
 
     // LSHIFT + F
     auto kHrmShift = KeycodeDecoder::decode("hml", 0x000700e1, 0x00070009);
     TEST_ASSERT(kHrmShift.primaryLabel == "F");
-    TEST_ASSERT(kHrmShift.secondaryLabel == "SHIFT");
+    TEST_ASSERT(kHrmShift.secondaryLabel == "L_SHIFT");
     TEST_ASSERT(kHrmShift.category == "mod");
+
+    // RSHIFT + J
+    auto kHrmRShift = KeycodeDecoder::decode("hmr", 0x000700e5, 0x0007000d);
+    TEST_ASSERT(kHrmRShift.primaryLabel == "J");
+    TEST_ASSERT(kHrmRShift.secondaryLabel == "R_SHIFT");
+    TEST_ASSERT(kHrmRShift.category == "mod");
+
+    // Remaining single modifiers (HID usages and pure ZMK bitmasks)
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e0) == "L_CTRL");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e1) == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e2) == "L_ALT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e3) == "L_GUI");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e4) == "R_CTRL");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e5) == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e6) == "R_ALT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x000700e7) == "R_GUI");
+
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x01) == "L_CTRL");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x02) == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x04) == "L_ALT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x08) == "L_GUI");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x10) == "R_CTRL");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x20) == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x40) == "R_ALT");
+    TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x80) == "R_GUI");
 
     std::cout << "[PASS] Home-row mod decoding\n";
 }
@@ -115,11 +140,95 @@ void test_hyper_and_meh() {
     TEST_ASSERT(KeycodeDecoder::modifierToLabel(0x0F) == "HYPER");
 
     // Single modifiers via keypress
+    auto kLctrl = KeycodeDecoder::decode("key_press", 0x000700e0, 0);
+    TEST_ASSERT(kLctrl.primaryLabel == "L_CTRL");
+    TEST_ASSERT(kLctrl.category == "mod");
+
+    auto kLshift = KeycodeDecoder::decode("key_press", 0x000700e1, 0);
+    TEST_ASSERT(kLshift.primaryLabel == "L_SHIFT");
+    TEST_ASSERT(kLshift.category == "mod");
+
+    auto kLalt = KeycodeDecoder::decode("key_press", 0x000700e2, 0);
+    TEST_ASSERT(kLalt.primaryLabel == "L_ALT");
+    TEST_ASSERT(kLalt.category == "mod");
+
     auto kLgui = KeycodeDecoder::decode("key_press", 0x000700e3, 0);
-    TEST_ASSERT(kLgui.primaryLabel == "LGUI");
+    TEST_ASSERT(kLgui.primaryLabel == "L_GUI");
     TEST_ASSERT(kLgui.category == "mod");
 
+    auto kRctrl = KeycodeDecoder::decode("key_press", 0x000700e4, 0);
+    TEST_ASSERT(kRctrl.primaryLabel == "R_CTRL");
+    TEST_ASSERT(kRctrl.category == "mod");
+
+    auto kRshift = KeycodeDecoder::decode("key_press", 0x000700e5, 0);
+    TEST_ASSERT(kRshift.primaryLabel == "R_SHIFT");
+    TEST_ASSERT(kRshift.category == "mod");
+
+    auto kRalt = KeycodeDecoder::decode("key_press", 0x000700e6, 0);
+    TEST_ASSERT(kRalt.primaryLabel == "R_ALT");
+    TEST_ASSERT(kRalt.category == "mod");
+
+    auto kRgui = KeycodeDecoder::decode("key_press", 0x000700e7, 0);
+    TEST_ASSERT(kRgui.primaryLabel == "R_GUI");
+    TEST_ASSERT(kRgui.category == "mod");
+
     std::cout << "[PASS] Hyper and Meh decoding\n";
+}
+
+void test_label_normalization() {
+    // LEFT_* and RIGHT_* -> L_* and R_*
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_GUI") == "L_GUI");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_ALT") == "L_ALT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_CTRL") == "L_CTRL");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_SHIFT") == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_GUI") == "R_GUI");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_ALT") == "R_ALT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_CTRL") == "R_CTRL");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_SHIFT") == "R_SHIFT");
+
+    // Arrow keys must not be altered
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT") == "LEFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT") == "RIGHT");
+
+    // Compact modifier forms
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LCTRL") == "L_CTRL");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RCTRL") == "R_CTRL");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LSHIFT") == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RSHIFT") == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LALT") == "L_ALT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RALT") == "R_ALT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LGUI") == "L_GUI");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RGUI") == "R_GUI");
+
+    // Plain SHIFT must become L_SHIFT or R_SHIFT, never just SHIFT
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT") == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "mt", 0x2209, 0) == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "mt", 0x320d, 0) == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "kp", 0x00e1, 0) == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "kp", 0x00e5, 0) == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "hmr", 0x000700e5, 0x0007000d) ==
+                "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "hml", 0x000700e1, 0x00070009) ==
+                "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "mt", 0, 0, "Hold Right Shift") ==
+                "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "mt", 0, 0, "Hold Left Shift") ==
+                "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "hmr", 0, 0) == "R_SHIFT");
+
+    // Compound labels and idempotency
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_CTRL+A") == "L_CTRL+A");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_SHIFT+LEFT_ALT") == "R_SHIFT+L_ALT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT+TAB") == "L_SHIFT+TAB");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("L_SHIFT") == "L_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("R_SHIFT") == "R_SHIFT");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("MEH") == "MEH");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("HYPER") == "HYPER");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("MO(1)") == "MO(1)");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("voyager") == "voyager");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("").isEmpty());
+
+    std::cout << "[PASS] Label normalization\n";
 }
 
 int main() {
@@ -130,6 +239,7 @@ int main() {
     test_special_keys();
     test_sensors();
     test_hyper_and_meh();
+    test_label_normalization();
     std::cout << "All decoder tests passed successfully!\n";
     return 0;
 }

@@ -326,9 +326,14 @@ void KeymapModel::populateKeys(int layer) {
 
                     if (bObj.contains("primaryLabel") || bObj.contains("category") ||
                         bObj.contains("tooltip")) {
-                        item.primaryLabel = bObj.value("primaryLabel").toString();
-                        item.secondaryLabel = bObj.value("secondaryLabel").toString();
-                        item.tooltip = bObj.value("tooltip").toString();
+                        const QString rawTooltip = bObj.value("tooltip").toString();
+                        item.primaryLabel = decoder::KeycodeDecoder::normalizeLabel(
+                            bObj.value("primaryLabel").toString(), item.behavior, item.param1,
+                            item.param2, rawTooltip);
+                        item.secondaryLabel = decoder::KeycodeDecoder::normalizeLabel(
+                            bObj.value("secondaryLabel").toString(), item.behavior, item.param1,
+                            item.param2, rawTooltip);
+                        item.tooltip = rawTooltip;
                         item.category = bObj.value("category").toString("misc");
                     } else {
                         auto decoded = decoder::KeycodeDecoder::decode(item.behavior, item.param1,

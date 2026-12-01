@@ -1,5 +1,7 @@
 #include "decoder/keycode_decoder.hpp"
 
+#include <optional>
+
 namespace strata::decoder {
 
 namespace {
@@ -13,6 +15,10 @@ constexpr uint32_t MOD_RCTL = 0x10U;
 constexpr uint32_t MOD_RSFT = 0x20U;
 constexpr uint32_t MOD_RALT = 0x40U;
 constexpr uint32_t MOD_RGUI = 0x80U;
+
+// QMK 5-bit modifier flags (bit 4 selects right-side modifiers)
+constexpr uint32_t QMK_MOD_SFT = 0x02U;
+constexpr uint32_t QMK_MOD_RIGHT = 0x10U;
 
 uint8_t extractModifierMask(uint32_t code) {
     auto explicitMods = static_cast<uint8_t>((code >> 24U) & 0xFFU);
@@ -29,14 +35,187 @@ uint8_t extractModifierMask(uint32_t code) {
     return static_cast<uint8_t>(explicitMods | usageMod);
 }
 
+std::optional<bool> shiftSideFromCode(uint32_t code) {
+    if (code == 0) {
+        return std::nullopt;
+    }
+
+    const uint32_t usage = code & 0xFFFFU;
+    if (usage == 0x00E5U) {
+        return true;
+    }
+    if (usage == 0x00E1U) {
+        return false;
+    }
+
+    const auto explicitMods = static_cast<uint8_t>((code >> 24U) & 0xFFU);
+    if (explicitMods != 0) {
+        const bool hasLeft = (explicitMods & MOD_LSFT) != 0;
+        const bool hasRight = (explicitMods & MOD_RSFT) != 0;
+        if (hasRight && !hasLeft) {
+            return true;
+        }
+        if (hasLeft && !hasRight) {
+            return false;
+        }
+    }
+
+    if ((code >> 8U) == 0) {
+        if (code == MOD_RSFT || code == (QMK_MOD_RIGHT | QMK_MOD_SFT)) {
+            return true;
+        }
+        if (code == MOD_LSFT) {
+            return false;
+        }
+    }
+
+    if ((code >> 16U) == 0) {
+        // QMK QK_MODS (0x0100..0x1FFF) and QK_MOD_TAP (0x2000..0x3FFF)
+        if (code >= 0x0100U && code <= 0x3FFFU) {
+            const uint32_t qmkMods = (code >> 8U) & 0x1FU;
+            if ((qmkMods & QMK_MOD_SFT) != 0) {
+                return (qmkMods & QMK_MOD_RIGHT) != 0;
+            }
+        }
+        // QMK QK_ONE_SHOT_MOD (0x5500..0x551F)
+        if (code >= 0x5500U && code <= 0x551FU) {
+            const uint32_t qmkMods = code & 0x1FU;
+            if ((qmkMods & QMK_MOD_SFT) != 0) {
+                return (qmkMods & QMK_MOD_RIGHT) != 0;
+            }
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::optional<bool> shiftSideFromText(const QString &text) {
+    if (text.isEmpty()) {
+        return std::nullopt;
+    }
+    const QString upper = text.toUpper();
+    if (upper.contains(QStringLiteral("RIGHT_SHIFT")) ||
+        upper.contains(QStringLiteral("RIGHT SHIFT")) ||
+        upper.contains(QStringLiteral("R_SHIFT")) || upper.contains(QStringLiteral("RSHIFT")) ||
+        upper.contains(QStringLiteral("RSFT"))) {
+        return true;
+    }
+    if (upper.contains(QStringLiteral("LEFT_SHIFT")) ||
+        upper.contains(QStringLiteral("LEFT SHIFT")) || upper.contains(QStringLiteral("L_SHIFT")) ||
+        upper.contains(QStringLiteral("LSHIFT")) || upper.contains(QStringLiteral("LSFT"))) {
+        return false;
+    }
+    return std::nullopt;
+}
+
+bool resolveRightShift(const QString &behavior, uint32_t param1, uint32_t param2,
+                       const QString &tooltip) {
+    if (const auto side = shiftSideFromCode(param1)) {
+        return *side;
+    }
+    if (const auto side = shiftSideFromCode(param2)) {
+        return *side;
+    }
+    if (const auto side = shiftSideFromText(behavior)) {
+        return *side;
+    }
+    if (const auto side = shiftSideFromText(tooltip)) {
+        return *side;
+    }
+    return behavior.compare(QStringLiteral("hmr"), Qt::CaseInsensitive) == 0;
+}
+
+QString normalizeToken(const QString &token, const QString &behavior, uint32_t param1,
+                       uint32_t param2, const QString &tooltip) {
+    const QString upper = token.toUpper();
+
+    if (upper.startsWith(QStringLiteral("LEFT_")) && token.size() > 5) {
+        return QStringLiteral("L_") + token.mid(5);
+    }
+    if (upper.startsWith(QStringLiteral("RIGHT_")) && token.size() > 6) {
+        return QStringLiteral("R_") + token.mid(6);
+    }
+
+    if (upper == QStringLiteral("SHIFT")) {
+        return resolveRightShift(behavior, param1, param2, tooltip) ? QStringLiteral("R_SHIFT")
+                                                                    : QStringLiteral("L_SHIFT");
+    }
+
+    if (upper == QStringLiteral("LCTRL")) {
+        return QStringLiteral("L_CTRL");
+    }
+    if (upper == QStringLiteral("RCTRL")) {
+        return QStringLiteral("R_CTRL");
+    }
+    if (upper == QStringLiteral("LSHIFT")) {
+        return QStringLiteral("L_SHIFT");
+    }
+    if (upper == QStringLiteral("RSHIFT")) {
+        return QStringLiteral("R_SHIFT");
+    }
+    if (upper == QStringLiteral("LALT")) {
+        return QStringLiteral("L_ALT");
+    }
+    if (upper == QStringLiteral("RALT")) {
+        return QStringLiteral("R_ALT");
+    }
+    if (upper == QStringLiteral("LGUI")) {
+        return QStringLiteral("L_GUI");
+    }
+    if (upper == QStringLiteral("RGUI")) {
+        return QStringLiteral("R_GUI");
+    }
+
+    return token;
+}
+
 } // namespace
+
+QString KeycodeDecoder::normalizeLabel(const QString &label, const QString &behavior,
+                                       uint32_t param1, uint32_t param2, const QString &tooltip) {
+    if (label.isEmpty()) {
+        return label;
+    }
+
+    QString result;
+    result.reserve(label.size() + 4);
+
+    qsizetype index = 0;
+    const qsizetype length = label.size();
+    while (index < length) {
+        const QChar ch = label.at(index);
+        if (ch.isLetterOrNumber() || ch == u'_') {
+            const qsizetype start = index;
+            while (index < length &&
+                   (label.at(index).isLetterOrNumber() || label.at(index) == u'_')) {
+                ++index;
+            }
+            result.append(
+                normalizeToken(label.mid(start, index - start), behavior, param1, param2, tooltip));
+        } else {
+            result.append(ch);
+            ++index;
+        }
+    }
+
+    return result;
+}
 
 QString KeycodeDecoder::modifierToLabel(uint32_t modCode) {
     uint32_t mask = extractModifierMask(modCode);
-    bool hasCtrl = (mask & (MOD_LCTL | MOD_RCTL)) != 0;
-    bool hasShift = (mask & (MOD_LSFT | MOD_RSFT)) != 0;
-    bool hasAlt = (mask & (MOD_LALT | MOD_RALT)) != 0;
-    bool hasGui = (mask & (MOD_LGUI | MOD_RGUI)) != 0;
+    const bool hasLCtrl = (mask & MOD_LCTL) != 0;
+    const bool hasRCtrl = (mask & MOD_RCTL) != 0;
+    const bool hasLShift = (mask & MOD_LSFT) != 0;
+    const bool hasRShift = (mask & MOD_RSFT) != 0;
+    const bool hasLAlt = (mask & MOD_LALT) != 0;
+    const bool hasRAlt = (mask & MOD_RALT) != 0;
+    const bool hasLGui = (mask & MOD_LGUI) != 0;
+    const bool hasRGui = (mask & MOD_RGUI) != 0;
+
+    const bool hasCtrl = hasLCtrl || hasRCtrl;
+    const bool hasShift = hasLShift || hasRShift;
+    const bool hasAlt = hasLAlt || hasRAlt;
+    const bool hasGui = hasLGui || hasRGui;
 
     // Emulated Hyper key: Ctrl + Shift + Alt + GUI
     if (hasCtrl && hasShift && hasAlt && hasGui) {
@@ -70,16 +249,16 @@ QString KeycodeDecoder::modifierToLabel(uint32_t modCode) {
 
     // Single modifiers
     if (hasCtrl) {
-        return "CTRL";
+        return (hasRCtrl && !hasLCtrl) ? "R_CTRL" : "L_CTRL";
     }
     if (hasShift) {
-        return "SHIFT";
+        return (hasRShift && !hasLShift) ? "R_SHIFT" : "L_SHIFT";
     }
     if (hasAlt) {
-        return "ALT";
+        return (hasRAlt && !hasLAlt) ? "R_ALT" : "L_ALT";
     }
     if (hasGui) {
-        return "GUI";
+        return (hasRGui && !hasLGui) ? "R_GUI" : "L_GUI";
     }
 
     return "MOD";
@@ -292,21 +471,21 @@ QString KeycodeDecoder::hidUsageToLabel(uint32_t code) {
 
         switch (usage) {
         case 0xE0U:
-            return "LCTRL";
+            return "L_CTRL";
         case 0xE1U:
-            return "LSHIFT";
+            return "L_SHIFT";
         case 0xE2U:
-            return "LALT";
+            return "L_ALT";
         case 0xE3U:
-            return "LGUI";
+            return "L_GUI";
         case 0xE4U:
-            return "RCTRL";
+            return "R_CTRL";
         case 0xE5U:
-            return "RSHIFT";
+            return "R_SHIFT";
         case 0xE6U:
-            return "RALT";
+            return "R_ALT";
         case 0xE7U:
-            return "RGUI";
+            return "R_GUI";
         default:
             return QString("0x%1").arg(code, 0, 16);
         }
@@ -340,10 +519,10 @@ DecodedKey KeycodeDecoder::decode(const QString &behavior, uint32_t param1, uint
 
     if (behavior == "key_press" || behavior == "kp") {
         k.primaryLabel = hidUsageToLabel(param1);
-        if (k.primaryLabel == "HYPER" || k.primaryLabel == "MEH" || k.primaryLabel == "LCTRL" ||
-            k.primaryLabel == "RCTRL" || k.primaryLabel == "LSHIFT" || k.primaryLabel == "RSHIFT" ||
-            k.primaryLabel == "LALT" || k.primaryLabel == "RALT" || k.primaryLabel == "LGUI" ||
-            k.primaryLabel == "RGUI") {
+        if (k.primaryLabel == "HYPER" || k.primaryLabel == "MEH" || k.primaryLabel == "L_CTRL" ||
+            k.primaryLabel == "R_CTRL" || k.primaryLabel == "L_SHIFT" ||
+            k.primaryLabel == "R_SHIFT" || k.primaryLabel == "L_ALT" || k.primaryLabel == "R_ALT" ||
+            k.primaryLabel == "L_GUI" || k.primaryLabel == "R_GUI") {
             k.category = "mod";
         } else if (k.primaryLabel.length() == 1 && k.primaryLabel[0].isLetter()) {
             k.category = "alpha";

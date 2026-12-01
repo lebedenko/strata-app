@@ -27,6 +27,9 @@ public:
 
     static QString hidUsageToLabel(uint32_t code);
     static QString modifierToLabel(uint32_t modCode);
+    static QString normalizeLabel(const QString &label, const QString &behavior = {},
+                                  uint32_t param1 = 0, uint32_t param2 = 0,
+                                  const QString &tooltip = {});
 };
 
 } // namespace strata::decoder

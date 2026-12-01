@@ -15,5 +15,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                                             static_cast<qsizetype>(size - 8));
     (void)strata::decoder::KeycodeDecoder::decode(behavior, first, second);
     (void)strata::decoder::KeycodeDecoder::decodeSensor(behavior, first, second);
+    (void)strata::decoder::KeycodeDecoder::normalizeLabel(behavior, behavior, first, second,
+                                                          behavior);
     return 0;
 }

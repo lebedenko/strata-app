@@ -71,7 +71,7 @@ public slots:
     [[nodiscard]] QString GetKeymap(uint layer, // clazy:exclude=const-signal-or-slot
                                     bool /*unused*/) const {
         return QString(
-                   R"({"bindings":{"%1":[{"pos":0,"behavior":"&kp","primaryLabel":"%2","category":"key"}]}})")
+                   R"({"bindings":{"%1":[{"pos":0,"behavior":"&kp","primaryLabel":"%2","category":"key"},{"pos":1,"behavior":"mt","param1":8713,"primaryLabel":"F","secondaryLabel":"SHIFT","category":"mod"},{"pos":2,"behavior":"mt","param1":12813,"primaryLabel":"J","secondaryLabel":"RIGHT_SHIFT","category":"mod"},{"pos":3,"behavior":"mt","primaryLabel":"A","secondaryLabel":"LEFT_GUI","category":"mod"}]}})")
             .arg(layer)
             .arg(device->id);
     }
@@ -232,6 +232,9 @@ int main(int argc, char **argv) {
         CHECK(client.selectedLayerIndex() == 1);
         CHECK(model.currentLayer() == 1);
         CHECK(model.layoutId() == (id == "voyager" ? "voyager" : "eyelash_corne"));
+        CHECK(model.getKeyData(1).value("secondaryLabel") == "L_SHIFT");
+        CHECK(model.getKeyData(2).value("secondaryLabel") == "R_SHIFT");
+        CHECK(model.getKeyData(3).value("secondaryLabel") == "L_GUI");
     };
     auto cleared = [&] {
         return !client.isConnected() && client.deviceId().isEmpty() &&
