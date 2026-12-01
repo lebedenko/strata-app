@@ -57,6 +57,7 @@ Item {
                             tooltipText: root.keyProp(modelData, "tooltip", "")
                             category: root.keyProp(modelData, "category", "misc")
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(modelData, "isLayerTrigger", false)
                         }
                     }
                 }
@@ -81,6 +82,7 @@ Item {
                     tooltipText: root.keyProp(modelData.pos, "tooltip", "")
                     category: root.keyProp(modelData.pos, "category", "misc")
                     showPosition: root.showPositions
+                    isLayerTrigger: root.keyProp(modelData.pos, "isLayerTrigger", false)
                 }
             }
         }
@@ -150,6 +152,7 @@ Item {
                             tooltipText: root.keyProp(position, "tooltip", "")
                             category: "nav"
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(position, "isLayerTrigger", false)
                         }
 
                         // LEFT
@@ -164,6 +167,7 @@ Item {
                             tooltipText: root.keyProp(position, "tooltip", "")
                             category: "nav"
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(position, "isLayerTrigger", false)
                         }
 
                         // CENTER / ENTER
@@ -177,6 +181,7 @@ Item {
                             tooltipText: root.keyProp(position, "tooltip", "")
                             category: "nav"
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(position, "isLayerTrigger", false)
                         }
 
                         // RIGHT
@@ -191,6 +196,7 @@ Item {
                             tooltipText: root.keyProp(position, "tooltip", "")
                             category: "nav"
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(position, "isLayerTrigger", false)
                         }
 
                         // DOWN
@@ -205,6 +211,7 @@ Item {
                             tooltipText: root.keyProp(position, "tooltip", "")
                             category: "nav"
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(position, "isLayerTrigger", false)
                         }
                     }
                 }
@@ -244,6 +251,7 @@ Item {
                             tooltipText: root.keyProp(modelData, "tooltip", "")
                             category: root.keyProp(modelData, "category", "misc")
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(modelData, "isLayerTrigger", false)
                         }
                     }
                 }
@@ -268,6 +276,7 @@ Item {
                     tooltipText: root.keyProp(modelData.pos, "tooltip", "")
                     category: root.keyProp(modelData.pos, "category", "misc")
                     showPosition: root.showPositions
+                    isLayerTrigger: root.keyProp(modelData.pos, "isLayerTrigger", false)
                 }
             }
         }

@@ -91,6 +91,7 @@ Item {
                             tooltipText: root.keyProp(keyPos, "tooltip", "")
                             category: root.keyProp(keyPos, "category", "misc")
                             showPosition: root.showPositions
+                            isLayerTrigger: root.keyProp(keyPos, "isLayerTrigger", false)
                         }
                     }
                 }

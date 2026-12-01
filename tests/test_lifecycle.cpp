@@ -70,8 +70,13 @@ public slots:
     // These const slots are exported test D-Bus methods.
     [[nodiscard]] QString GetKeymap(uint layer, // clazy:exclude=const-signal-or-slot
                                     bool /*unused*/) const {
+        if (layer == 0) {
+            return QString(
+                       R"json({"bindings":{"0":[{"pos":0,"behavior":"&kp","primaryLabel":"%1","category":"key"},{"pos":7,"behavior":"lt","primaryLabel":"SPACE","secondaryLabel":"MO(1)","category":"layer"},{"pos":8,"behavior":"lt","primaryLabel":"TAB","secondaryLabel":"MO(4)","category":"layer"}]}})json")
+                .arg(device->id);
+        }
         return QString(
-                   R"({"bindings":{"%1":[{"pos":0,"behavior":"&kp","primaryLabel":"%2","category":"key"},{"pos":1,"behavior":"mt","param1":8713,"primaryLabel":"F","secondaryLabel":"SHIFT","category":"mod"},{"pos":2,"behavior":"mt","param1":12813,"primaryLabel":"J","secondaryLabel":"RIGHT_SHIFT","category":"mod"},{"pos":3,"behavior":"mt","primaryLabel":"A","secondaryLabel":"LEFT_GUI","category":"mod"}]}})")
+                   R"json({"bindings":{"%1":[{"pos":0,"behavior":"&kp","primaryLabel":"%2","category":"key"},{"pos":1,"behavior":"mt","param1":8713,"primaryLabel":"F","secondaryLabel":"SHIFT","category":"mod"},{"pos":2,"behavior":"mt","param1":12813,"primaryLabel":"J","secondaryLabel":"RIGHT_SHIFT","category":"mod"},{"pos":3,"behavior":"mt","primaryLabel":"SCLN","secondaryLabel":"LEFT_GUI","category":"mod"},{"pos":4,"behavior":"kp","primaryLabel":"BSLS","category":"symbol"},{"pos":5,"behavior":"kp","primaryLabel":"LBRC","category":"symbol"},{"pos":6,"behavior":"kp","primaryLabel":"RBRC","category":"symbol"},{"pos":7,"behavior":"trans","primaryLabel":"▽","category":"misc","tooltip":"▽"},{"pos":8,"behavior":"trans","primaryLabel":"▽","category":"misc","tooltip":"▽"},{"pos":9,"behavior":"kp","primaryLabel":"CW_TOGG","category":"misc"}]}})json")
             .arg(layer)
             .arg(device->id);
     }
@@ -234,7 +239,16 @@ int main(int argc, char **argv) {
         CHECK(model.layoutId() == (id == "voyager" ? "voyager" : "eyelash_corne"));
         CHECK(model.getKeyData(1).value("secondaryLabel") == "L_SHIFT");
         CHECK(model.getKeyData(2).value("secondaryLabel") == "R_SHIFT");
+        CHECK(model.getKeyData(3).value("primaryLabel") == ";");
         CHECK(model.getKeyData(3).value("secondaryLabel") == "L_GUI");
+        CHECK(model.getKeyData(4).value("primaryLabel") == "\\");
+        CHECK(model.getKeyData(5).value("primaryLabel") == "[");
+        CHECK(model.getKeyData(6).value("primaryLabel") == "]");
+        CHECK(model.getKeyData(7).value("primaryLabel") == "▽");
+        CHECK(model.getKeyData(7).value("isLayerTrigger").toBool());
+        CHECK(model.getKeyData(8).value("primaryLabel") == "▽");
+        CHECK(!model.getKeyData(8).value("isLayerTrigger").toBool());
+        CHECK(model.getKeyData(9).value("primaryLabel") == "CW");
     };
     auto cleared = [&] {
         return !client.isConnected() && client.deviceId().isEmpty() &&

@@ -12,6 +12,7 @@ Item {
     property string category: "alpha"
     property int position: -1
     property bool showPosition: false
+    property bool isLayerTrigger: false
 
     width: 52
     height: 52
@@ -37,10 +38,15 @@ Item {
         anchors.fill: parent
         anchors.margins: 2
         radius: 8
-        color: mouseArea.containsMouse ? Qt.tint(palette.button, Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.15)) : palette.button
+        color: {
+            if (root.isLayerTrigger) {
+                return Qt.tint(palette.button, Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, mouseArea.containsMouse ? 0.32 : 0.22));
+            }
+            return mouseArea.containsMouse ? Qt.tint(palette.button, Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.15)) : palette.button;
+        }
 
-        border.color: mouseArea.containsMouse ? root.accentColor : palette.mid
-        border.width: mouseArea.containsMouse ? 1.5 : 1
+        border.color: root.isLayerTrigger ? palette.highlight : (mouseArea.containsMouse ? root.accentColor : palette.mid)
+        border.width: root.isLayerTrigger ? 2 : (mouseArea.containsMouse ? 1.5 : 1)
 
         Behavior on color {
             ColorAnimation {
@@ -93,7 +99,7 @@ Item {
                 return 7.5;
             }
             font.bold: true
-            color: palette.buttonText
+            color: root.isLayerTrigger ? palette.highlight : palette.buttonText
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight

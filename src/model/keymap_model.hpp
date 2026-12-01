@@ -17,6 +17,7 @@ struct KeyItem {
     QString secondaryLabel;
     QString tooltip;
     QString category;
+    bool isLayerTrigger{false};
     uint32_t param1{0};
     uint32_t param2{0};
 };
@@ -48,6 +49,7 @@ public:
         SecondaryLabelRole,
         TooltipRole,
         CategoryRole,
+        IsLayerTriggerRole,
         Param1Role,
         Param2Role,
     };

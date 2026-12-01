@@ -5,10 +5,98 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <algorithm>
 #include <iostream>
 
 namespace strata::model {
+
+namespace {
+
+bool labelTargetsLayer(const QString &label, int targetLayer) {
+    const QString upper = label.trimmed().toUpper();
+    const QString suffix = QStringLiteral("(%1)").arg(targetLayer);
+    if (!upper.endsWith(suffix)) {
+        return false;
+    }
+    const QString prefix = upper.left(upper.size() - suffix.size());
+    return prefix == QStringLiteral("MO") || prefix == QStringLiteral("LT") ||
+           prefix == QStringLiteral("TO") || prefix == QStringLiteral("TOG") ||
+           prefix == QStringLiteral("TG") || prefix == QStringLiteral("OSL") ||
+           prefix == QStringLiteral("SL") || prefix == QStringLiteral("TT") ||
+           prefix == QStringLiteral("LM") || prefix == QStringLiteral("DF");
+}
+
+bool bindingTargetsLayer(const QJsonObject &bObj, int targetLayer) {
+    if (targetLayer <= 0) {
+        return false;
+    }
+
+    const QString behavior = bObj.value("behavior").toString().toLower();
+    const auto param1 = static_cast<uint32_t>(bObj.value("param1").toInteger(0));
+    const auto target = static_cast<uint32_t>(targetLayer);
+
+    const bool isLayerBehavior =
+        behavior == "layer_tap" || behavior == "lt" || behavior == "momentary_layer" ||
+        behavior == "mo" || behavior == "to_layer" || behavior == "to" ||
+        behavior == "toggle_layer" || behavior == "tog" || behavior == "tg" ||
+        behavior == "sticky_layer" || behavior == "sl" || behavior == "osl" || behavior == "tt" ||
+        behavior == "lm" || behavior == "df";
+    if (isLayerBehavior && param1 == target) {
+        return true;
+    }
+
+    return labelTargetsLayer(bObj.value("primaryLabel").toString(), targetLayer) ||
+           labelTargetsLayer(bObj.value("secondaryLabel").toString(), targetLayer);
+}
+
+QSet<int> collectLayerTriggerPositions(const QJsonObject &keymapObj, dbus::StrataDBusClient *client,
+                                       int targetLayer) {
+    QSet<int> positions;
+    if (targetLayer <= 0) {
+        return positions;
+    }
+
+    int baseLayer = 0;
+    if (keymapObj.contains("summary") && keymapObj["summary"].isObject()) {
+        baseLayer = keymapObj["summary"].toObject().value("default_layer").toInt(0);
+    }
+    if (targetLayer == baseLayer) {
+        return positions;
+    }
+
+    const QString baseLayerKey = QString::number(baseLayer);
+    QJsonArray baseBindings;
+    if (keymapObj.contains("bindings") && keymapObj["bindings"].isObject()) {
+        const QJsonObject bindingsObj = keymapObj["bindings"].toObject();
+        if (bindingsObj.contains(baseLayerKey) && bindingsObj[baseLayerKey].isArray()) {
+            baseBindings = bindingsObj[baseLayerKey].toArray();
+        }
+    }
+
+    if (baseBindings.isEmpty() && client != nullptr) {
+        const QJsonObject baseKeymapObj = client->fetchKeymapJson(baseLayer);
+        if (baseKeymapObj.contains("bindings") && baseKeymapObj["bindings"].isObject()) {
+            const QJsonObject baseBindingsObj = baseKeymapObj["bindings"].toObject();
+            if (baseBindingsObj.contains(baseLayerKey) && baseBindingsObj[baseLayerKey].isArray()) {
+                baseBindings = baseBindingsObj[baseLayerKey].toArray();
+            }
+        }
+    }
+
+    for (const auto &val : std::as_const(baseBindings)) {
+        if (val.isObject()) {
+            const QJsonObject bObj = val.toObject();
+            if (bindingTargetsLayer(bObj, targetLayer)) {
+                positions.insert(bObj.value("pos").toInt());
+            }
+        }
+    }
+
+    return positions;
+}
+
+} // namespace
 
 KeymapModel::KeymapModel(dbus::StrataDBusClient *client, QObject *parent)
     : QAbstractListModel(parent)
@@ -75,6 +163,8 @@ QVariant KeymapModel::data(const QModelIndex &index, int role) const {
         return item.tooltip;
     case CategoryRole:
         return item.category;
+    case IsLayerTriggerRole:
+        return item.isLayerTrigger;
     case Param1Role:
         return item.param1;
     case Param2Role:
@@ -92,6 +182,7 @@ QHash<int, QByteArray> KeymapModel::roleNames() const {
         {SecondaryLabelRole, "secondaryLabel"},
         {TooltipRole, "tooltip"},
         {CategoryRole, "category"},
+        {IsLayerTriggerRole, "isLayerTrigger"},
         {Param1Role, "param1"},
         {Param2Role, "param2"},
     };
@@ -185,13 +276,15 @@ QVariantMap KeymapModel::getKeyData(int position) const {
             return {{"primaryLabel", item.primaryLabel},
                     {"secondaryLabel", item.secondaryLabel},
                     {"tooltip", item.tooltip},
-                    {"category", item.category}};
+                    {"category", item.category},
+                    {"isLayerTrigger", item.isLayerTrigger}};
         }
     }
     return {{"primaryLabel", QString::number(position)},
             {"secondaryLabel", ""},
             {"tooltip", QString("Position %1").arg(position)},
-            {"category", "misc"}};
+            {"category", "misc"},
+            {"isLayerTrigger", false}};
 }
 
 QVariantMap KeymapModel::getSensorData(int sensorIndex, int pressPos) const {
@@ -310,6 +403,7 @@ void KeymapModel::populateKeys(int layer) {
     }
 
     if (keymapObj.contains("bindings") && keymapObj["bindings"].isObject()) {
+        const QSet<int> triggerPositions = collectLayerTriggerPositions(keymapObj, client_, layer);
         QJsonObject bindingsObj = keymapObj["bindings"].toObject();
         QString layerKey = QString::number(layer);
 
@@ -323,6 +417,7 @@ void KeymapModel::populateKeys(int layer) {
                     item.behavior = bObj.value("behavior").toString();
                     item.param1 = static_cast<uint32_t>(bObj.value("param1").toInteger(0));
                     item.param2 = static_cast<uint32_t>(bObj.value("param2").toInteger(0));
+                    item.isLayerTrigger = triggerPositions.contains(item.position);
 
                     if (bObj.contains("primaryLabel") || bObj.contains("category") ||
                         bObj.contains("tooltip")) {
@@ -342,6 +437,15 @@ void KeymapModel::populateKeys(int layer) {
                         item.secondaryLabel = decoded.secondaryLabel;
                         item.tooltip = decoded.tooltip;
                         item.category = decoded.category;
+                    }
+
+                    if (item.isLayerTrigger) {
+                        if (item.tooltip.isEmpty() || item.tooltip == "▽" ||
+                            item.tooltip == "Transparent (Pass-through)") {
+                            item.tooltip = QString("Layer %1 Trigger").arg(layer);
+                        } else {
+                            item.tooltip += QString(" (Layer %1 Trigger)").arg(layer);
+                        }
                     }
 
                     newKeys.append(item);

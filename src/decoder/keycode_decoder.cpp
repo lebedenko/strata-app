@@ -165,6 +165,21 @@ QString normalizeToken(const QString &token, const QString &behavior, uint32_t p
     if (upper == QStringLiteral("RGUI")) {
         return QStringLiteral("R_GUI");
     }
+    if (upper == QStringLiteral("BSLS")) {
+        return QStringLiteral("\\");
+    }
+    if (upper == QStringLiteral("SCLN")) {
+        return QStringLiteral(";");
+    }
+    if (upper == QStringLiteral("LBRC")) {
+        return QStringLiteral("[");
+    }
+    if (upper == QStringLiteral("RBRC")) {
+        return QStringLiteral("]");
+    }
+    if (upper == QStringLiteral("CW_TOGG")) {
+        return QStringLiteral("CW");
+    }
 
     return token;
 }

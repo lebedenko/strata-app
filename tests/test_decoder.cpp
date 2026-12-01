@@ -200,6 +200,17 @@ void test_label_normalization() {
     TEST_ASSERT(KeycodeDecoder::normalizeLabel("LGUI") == "L_GUI");
     TEST_ASSERT(KeycodeDecoder::normalizeLabel("RGUI") == "R_GUI");
 
+    // Symbol shorthand forms
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("BSLS") == "\\");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("SCLN") == ";");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LBRC") == "[");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RBRC") == "]");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("CW_TOGG") == "CW");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_CTRL+BSLS") == "L_CTRL+\\");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_GUI+SCLN") == "R_GUI+;");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("LEFT_ALT+LBRC") == "L_ALT+[");
+    TEST_ASSERT(KeycodeDecoder::normalizeLabel("RIGHT_CTRL+RBRC") == "R_CTRL+]");
+
     // Plain SHIFT must become L_SHIFT or R_SHIFT, never just SHIFT
     TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT") == "L_SHIFT");
     TEST_ASSERT(KeycodeDecoder::normalizeLabel("SHIFT", "mt", 0x2209, 0) == "L_SHIFT");
