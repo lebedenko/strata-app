@@ -75,7 +75,9 @@ class RunnerTests(unittest.TestCase):
     def test_cumulative_checks_are_unique(self):
         for level in range(1, 4):
             names = sum(LEVELS[:level], [])
-            self.assertEqual(len(names), len(set(names)))
+            with self.subTest(level=level):
+                self.assertEqual(len(names), len(set(names)))
+                self.assertNotIn('dependencies', names)
 
     def test_failure_does_not_stop_independent_checks(self):
         with tempfile.TemporaryDirectory() as directory:

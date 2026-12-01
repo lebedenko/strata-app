@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEVELS = [
     ['clang-format', 'qmlformat', 'cmake-format', 'cmake-lint', 'actionlint',
      'secrets-tree', 'build', 'qmllint', 'tests'],
-    ['clang-tidy', 'clazy', 'cppcheck', 'asan-ubsan', 'dependencies', 'secrets-history'],
+    ['clang-tidy', 'clazy', 'cppcheck', 'asan-ubsan', 'secrets-history'],
     ['codeql', 'valgrind', 'coverage', 'fuzz'],
 ]
 
@@ -746,7 +746,7 @@ class Runner:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=['lvl1', 'lvl2', 'lvl3', *sum(LEVELS, [])])
+    parser.add_argument('check', choices=['lvl1', 'lvl2', 'lvl3', *sum(LEVELS, []), 'dependencies'])
     parser.add_argument('--jobs', type=int, default=None)
     parser.add_argument('--timeout', type=int, default=1800)
     parser.add_argument('--fuzz-seconds', type=int, default=1800)

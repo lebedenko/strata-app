@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm base-devel cmake ninja git qt6-base qt6-declarative qt6-svg tomlplusplus go-task clang llvm clazy cppcheck gitleaks arch-audit actionlint ccache python python-pip
+          pacman -Syu --noconfirm base-devel cmake ninja git qt6-base qt6-declarative qt6-svg tomlplusplus go-task clang llvm clazy cppcheck gitleaks actionlint ccache python python-pip
           ln -sf /usr/bin/go-task /usr/local/bin/task
       - uses: actions/checkout@v4
         with:

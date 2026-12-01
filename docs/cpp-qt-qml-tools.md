@@ -4,17 +4,17 @@ This pilot targets Arch Linux, C++23 and Qt 6. Repository checks never depend on
 
 ## Installation
 
-Install `base-devel cmake ninja git qt6-base qt6-declarative qt6-svg tomlplusplus go-task clang llvm clazy cppcheck gitleaks arch-audit actionlint valgrind ccache python python-pip` with pacman. On this workstation use `sudo -A pacman -S --needed ...`. Run `python3 -m venv .tooling-venv` and `.tooling-venv/bin/pip install -r tooling/requirements.txt`.
+Install `base-devel cmake ninja git qt6-base qt6-declarative qt6-svg tomlplusplus go-task clang llvm clazy cppcheck gitleaks actionlint valgrind ccache python python-pip` with pacman. On this workstation use `sudo -A pacman -S --needed ...`. Run `python3 -m venv .tooling-venv` and `.tooling-venv/bin/pip install -r tooling/requirements.txt`.
 
 Install the official CodeQL CLI bundle, including the C++ query packs, separately; put `codeql` on PATH. This setup assumes a public repository and eligible CodeQL use. No GitHub credentials or uploads are used. Check applicable licensing before adapting to private code. Query packs must be available locally; a missing pack is an error. Version strings for every invoked tool are stored in reports. Use matching Clang, Clazy and LLVM tool versions; unsupported compiler/database options fail visibly.
 
 ## Commands and contracts
 
-`task check-lvl1`, `task check-lvl2`, and `task check-lvl3` are cumulative and run independent work concurrently. Each check executes once per batch. Run a single tool as `task check:clang-tidy` (likewise `clazy`, `cppcheck`, `asan-ubsan`, `codeql`, `valgrind`, `coverage`, `fuzz`, `dependencies`, `secrets-tree`, `secrets-history`, `clang-format`, `qmlformat`, `qmllint`, `cmake-format`, `cmake-lint`, `actionlint`, `build`, `tests`).
+`task check-lvl1`, `task check-lvl2`, and `task check-lvl3` are cumulative and run independent work concurrently. Each check executes once per batch. Run a single tool as `task check:clang-tidy` (likewise `clazy`, `cppcheck`, `asan-ubsan`, `codeql`, `valgrind`, `coverage`, `fuzz`, `secrets-tree`, `secrets-history`, `clang-format`, `qmlformat`, `qmllint`, `cmake-format`, `cmake-lint`, `actionlint`, `build`, `tests`).
 
 Level 1: C++/QML/CMake formatting, CMake lint, Actionlint, working-tree secrets, incremental warning-enabled build, generated Qt qmllint target, four headless tests. It needs no network. A warm run should aim below a minute; cold builds take longer.
 
-Level 2 adds clang-tidy (including Clang Static Analyzer), Clazy levels 0–1, Cppcheck, ASan/UBSan with leak detection, installed project package auditing, and complete Git history secret scanning. Level 3 adds local CodeQL security-extended SARIF, Valgrind child-process tracing, LLVM line/branch coverage and decoder fuzzing.
+Level 2 adds clang-tidy (including Clang Static Analyzer), Clazy levels 0–1, Cppcheck, ASan/UBSan with leak detection, and complete Git history secret scanning. Level 3 adds local CodeQL security-extended SARIF, Valgrind child-process tracing, LLVM line/branch coverage and decoder fuzzing.
 
 Checks never format sources. `task format` remains the explicit C++ formatting action; use the configured Qt 6 qmlformat path and cmake-format explicitly when adopting changes. Build/test/install tasks remain compatible. CMake presets isolate dev, analysis, release, asan-ubsan, coverage and fuzz outputs below `build/`. Release has no runtime instrumentation. Qt tools are exported from the configured Qt6 imported targets; Qt 5 wrappers on PATH are not used. Analyzer inputs come from application and test entries in the compilation database after the generated metadata build; generated translation units are excluded.
 
@@ -26,7 +26,9 @@ Each invocation writes `reports/<UTC timestamp>/summary.md`, schema-versioned `s
 
 Gitleaks reports and console matches are fully redacted. Working-tree scanning copies tracked and nonignored untracked files to a temporary directory, excluding generated outputs; ignored source inputs require explicit inclusion in your project policy. History scans all local refs; CI fetches complete history. Keep reports private when investigating source/security findings even with secret redaction.
 
-The dependency audit inventories installed package versions and recursively resolves declared Qt/toml++ pacman dependencies. Known Arch advisories in that closure fail; unrelated host advisories are reported separately. This is distribution-advisory coverage only, not proof of safety or an upstream vulnerability inventory. OSV is useful later for vendored/submodule/lockfile dependencies; Trivy for deployment images. Neither reconstructs this pacman dependency closure from CMake.
+On Arch Linux, install the optional `arch-audit` package with pacman and run `task audit-arch`. The audit runs separately from the cumulative levels and requires access to the Arch advisory feed. `task check:dependencies` is a compatibility alias, and `python3 tooling/checks.py dependencies` runs the same check directly.
+
+The audit inventories installed package versions and recursively resolves declared Qt/toml++ pacman dependencies. Known Arch advisories in that closure fail; unrelated host advisories are reported separately. This is distribution-advisory coverage only, not proof of safety or an upstream vulnerability inventory. OSV is useful later for vendored/submodule/lockfile dependencies; Trivy for deployment images. Neither reconstructs this pacman dependency closure from CMake.
 
 ## Review and exceptions
 

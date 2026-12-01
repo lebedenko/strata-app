@@ -142,6 +142,11 @@ tasks:
 
   check:dependencies:
     cmds:
+      - task: audit-arch
+
+  audit-arch:
+    desc: Audit installed Arch Linux packages for known distribution advisories
+    cmds:
       - python3 tooling/checks.py dependencies
 
   check:secrets-history:

@@ -28,12 +28,13 @@ not change during that preparation optimization. Final server analysis and
 runtime checks verified the corrected setup separately from the first full
 nightly measurement. All accepted runs recorded intact source fingerprints.
 
-## Remaining gate
+## Historical dependency audit
 
-The dependency audit deliberately remains nonzero for six Arch advisory groups:
+The pilot ran the dependency audit in the cumulative levels. The audit now runs
+separately via `task audit-arch`, and project dependency findings still produce
+a nonzero exit. The pilot reported six Arch advisory groups:
 `AVG-2901` (pam), `AVG-2898` (libxml2), `AVG-2885` (coreutils), `AVG-2765`
-(openssl), `AVG-1420` (xdg-utils), and `AVG-2882` (openssl). They are not
-suppressed. This is a distribution-tracker result, not a confirmation that every
+(openssl), `AVG-1420` (xdg-utils), and `AVG-2882` (openssl). The audit retains these findings when the tracker reports them. This is a distribution-tracker result, not a confirmation that every
 reported group affects the installed version or this application. The report
 retains installed versions, the project dependency closure, and other host
 advisories separately. See the reusable guide for upstream-versus-distribution

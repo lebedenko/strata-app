@@ -80,5 +80,10 @@ Missing tools fail explicitly. Checks and builds share a CPU budget based on ava
 The same guide can be kept at `~/Documents/cpp-qt-qml-tools.md` for other projects;
 repository checks do not depend on that external copy.
 
+On Arch Linux, install the optional `arch-audit` package and run `task audit-arch`
+to check installed project dependencies against Arch distribution advisories.
+Project dependency findings make the task exit nonzero. Other host findings are
+informational. `task check:dependencies` is a compatibility alias.
+
 See [pilot validation results](docs/tooling-validation.md) for measured timings,
-reviewed exceptions, and the outstanding distribution-advisory gate.
+reviewed exceptions, and historical distribution-advisory findings.
