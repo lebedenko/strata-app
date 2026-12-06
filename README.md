@@ -1,8 +1,8 @@
-# Strata Desktop Companion Application
+# Strata
 
-**Strata** is the modern Wayland-native desktop companion application and live layer visualizer for ergonomic mechanical keyboards (ZMK Eyelash Corne, QMK ZSA Voyager).
+Strata is a Wayland desktop companion and live layer visualizer for ergonomic mechanical keyboards, including the ZMK Eyelash Corne, ZSA Voyager, and TwinDial 25.
 
-Built with **C++23**, **Qt 6**, and **QML**, communicating over the user session bus with the [`stratad`](https://github.com/lebedenko/strata) daemon.
+This repository builds the Qt desktop app (`strata`), the user daemon (`stratad`), and the command-line client (`strata-cli`). The desktop app and CLI use the same session D-Bus service, `io.github.lebedenko.Strata`. The CLI can query the daemon with the app closed.
 
 ---
 
@@ -21,30 +21,39 @@ Built with **C++23**, **Qt 6**, and **QML**, communicating over the user session
 ## Build & Installation
 
 ### Requirements
-- Arch Linux / Linux with Wayland
-- C++23 compliant compiler (GCC 14+ / Clang 18+)
-- CMake 3.25+, Ninja
-- Qt 6 (Core, Gui, Quick, Qml, Widgets, DBus, Svg)
-- `tomlplusplus`
-- `task` (Taskfile runner)
 
-### Tasks
+- Linux, a C++23 compiler (GCC 14+ or Clang 18+), CMake 3.25+, Ninja, and pkg-config
+- Backend development dependencies for `libsystemd`, `libudev`, `libcurl`, and `nlohmann_json`
+- For the desktop app, Qt 6.5+ (Core, Gui, Quick, Qml, Widgets, DBus, Svg) and `tomlplusplus`
+- For desktop tests, `dbus-run-session`. For the Taskfile commands, the `task` runner
+
+### Local install
+
 ```bash
-# 1. Build release binaries
-task build
-
-# 2. Run unit test suite
-task test
-
-# 3. Install binary and desktop launcher
-task install
-
-# 4. Launch visualizer
-strata
-
-# Or start directly to tray
-strata --minimized
+task build             # Build all three binaries
+task test              # Run all seven tests
+task install-service   # Install all three binaries, desktop files, and service files
+systemctl --user enable --now stratad.service
+strata-cli status
+strata                 # Use --minimized to start in the tray
 ```
+
+`task install-service` installs binaries to `~/.local/bin`, installs the user unit and session D-Bus activation file, and uses sudo to install and reload the udev rules. Enable the service explicitly for startup at login. Use `task install` to install only the desktop app and its launcher and icon.
+
+To upgrade an existing local install, quit the desktop app, run `task install-service` from this repository, and run `systemctl --user restart stratad.service` if the daemon was already running. If started manually, stop the old foreground daemon before starting the new one. The installer replaces the old local binaries and service files in place. It retains `~/.config/strata/config.toml` and cached keymaps in `~/.cache/strata/keymaps`.
+
+### CMake builds and package installs
+
+```bash
+cmake -S . -B build/package -G Ninja -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build/package
+ctest --test-dir build/package --output-on-failure
+DESTDIR="$PWD/build/stage" cmake --install build/package
+```
+
+Set the final prefix and binary directory when configuring. The systemd user unit and D-Bus activation file embed the configured binary path. `DESTDIR` stages the files under a temporary root without changing their runtime paths.
+
+For a Qt-free build, configure a separate directory with `-DBUILD_DESKTOP_APP=OFF`. Build and run CTest there to verify the daemon and CLI with the three backend tests.
 
 ---
 

@@ -24,6 +24,10 @@ import threading
 from jobs import job_budget
 
 ROOT = Path(__file__).resolve().parents[1]
+TEST_TARGETS = (
+    'test_protocol', 'test_cache', 'test_device_manager',
+    'test_decoder', 'test_config', 'test_layout_model', 'test_lifecycle',
+)
 LEVELS = [
     ['clang-format', 'qmlformat', 'cmake-format', 'cmake-lint', 'actionlint',
      'secrets-tree', 'build', 'qmllint', 'tests'],
@@ -234,7 +238,7 @@ class Runner:
         return ROOT / 'build' / preset
 
     def build(self, preset):
-        targets = ['--target', 'test_decoder', 'test_config', 'test_layout_model', 'test_lifecycle'] if preset == 'asan-ubsan' else (['--target', 'fuzz_decoder'] if preset == 'fuzz' else (['--target', 'autogen'] if preset == 'analysis' else []))
+        targets = ['--target', *TEST_TARGETS] if preset == 'asan-ubsan' else (['--target', 'fuzz_decoder'] if preset == 'fuzz' else (['--target', 'autogen'] if preset == 'analysis' else []))
         # Ninja cannot grow its job pool after startup. Wait for a useful allocation.
         self.run(lambda jobs: ['cmake', '--build', '--preset', preset, '--parallel', jobs, *targets],
                  env={'CCACHE_DIR': str(ROOT / '.cache/ccache')}, limit=self.jobs,
@@ -292,8 +296,8 @@ class Runner:
         self.tool('ctest')
         build = self.prepare(preset)
         listing = json.loads(self.run(['ctest', '--test-dir', build, '--show-only=json-v1']))
-        if len(listing['tests']) != 4:
-            raise CheckFailure('error', 'Expected all four CTest tests')
+        if {test['name'] for test in listing['tests']} != set(TEST_TARGETS):
+            raise CheckFailure('error', 'Expected all seven CTest tests')
         self.run(lambda jobs: ['ctest', '--test-dir', build, '--parallel', jobs,
                   '--output-on-failure', '--output-junit',
                   self.report / f'{preset}-tests.xml'], env=env, findings=True, limit=len(listing['tests']))
@@ -408,8 +412,8 @@ class Runner:
             directory = self.report / 'valgrind'
             directory.mkdir()
             listing = json.loads(self.run(['ctest', '--test-dir', build, '--show-only=json-v1']))
-            if len(listing['tests']) != 4:
-                raise CheckFailure('error', 'Expected four tests for Memcheck')
+            if {test['name'] for test in listing['tests']} != set(TEST_TARGETS):
+                raise CheckFailure('error', 'Expected seven tests for Memcheck')
             suppressions = [f'--suppressions={path}' for path in self.valgrind_suppressions()]
             def memcheck(test):
                 command = test['command']
@@ -432,7 +436,7 @@ class Runner:
 
             failed = [name for name in self.parallel(listing['tests'], memcheck) if name]
             logs = list(directory.glob('*.log'))
-            if len(logs) < 4:
+            if len(logs) < len(listing['tests']):
                 raise CheckFailure('error', 'Missing Memcheck test logs')
             for log in logs:
                 data = log.read_text()
@@ -506,7 +510,7 @@ class Runner:
     def dependencies(self):
         tool = self.tool('arch-audit')
         self.tool('pacman')
-        roots = ['qt6-base', 'qt6-declarative', 'qt6-svg', 'tomlplusplus']
+        roots = ['qt6-base', 'qt6-declarative', 'qt6-svg', 'tomlplusplus', 'systemd-libs', 'curl', 'nlohmann-json']
         installed = self.run(['pacman', '-Q'])
         (self.report / 'packages.txt').write_text(installed)
         closure, pending = set(), list(roots)
@@ -568,8 +572,8 @@ class Runner:
         self.run([profdata, 'merge', '-sparse', *raw, '-o', merged])
         binaries = sorted((ROOT / 'build/coverage').glob('test_*'))
         binaries = [p for p in binaries if p.is_file() and os.access(p, os.X_OK)]
-        if len(binaries) != 4:
-            raise CheckFailure('error', 'Expected four instrumented test executables')
+        if {binary.name for binary in binaries} != set(TEST_TARGETS):
+            raise CheckFailure('error', 'Expected seven instrumented test executables')
         application = ROOT / 'build/coverage/strata'
         if not application.is_file():
             raise CheckFailure('error', 'Missing instrumented application for coverage')

@@ -39,6 +39,78 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wnon-virtual-dtor)
 
+option(BUILD_DESKTOP_APP "Build the Qt desktop application" ON)
+include(CTest)
+include(GNUInstallDirs)
+find_package(PkgConfig REQUIRED)
+
+pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
+pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
+find_package(nlohmann_json 3.2.0 REQUIRED)
+
+add_library(
+    strata_common STATIC
+    src/backend/common/logger.cpp
+    src/backend/cache/keymap_cache.cpp
+    src/backend/device/zmk_raw_hid_device.cpp
+    src/backend/device/qmk_voyager_device.cpp
+    src/backend/device/oryx_layout.cpp
+    src/backend/device/device_manager.cpp
+    src/backend/ipc/dbus_server.cpp)
+target_include_directories(strata_common PUBLIC src/backend)
+target_link_libraries(strata_common PUBLIC PkgConfig::SYSTEMD PkgConfig::UDEV PkgConfig::CURL
+                                           nlohmann_json::nlohmann_json)
+
+add_executable(stratad src/backend/daemon_main.cpp)
+target_link_libraries(stratad PRIVATE strata_common)
+
+add_executable(strata-cli src/backend/cli_main.cpp)
+target_include_directories(strata-cli PRIVATE src/backend)
+target_link_libraries(strata-cli PRIVATE PkgConfig::SYSTEMD nlohmann_json::nlohmann_json)
+
+if(BUILD_TESTING)
+    add_executable(test_protocol tests/backend/test_protocol.cpp)
+    target_include_directories(test_protocol PRIVATE src/backend)
+    add_test(NAME test_protocol COMMAND test_protocol)
+
+    add_executable(test_cache tests/backend/test_cache.cpp)
+    target_link_libraries(test_cache PRIVATE strata_common)
+    add_test(NAME test_cache COMMAND test_cache)
+
+    add_executable(test_device_manager tests/backend/test_device_manager.cpp)
+    target_link_libraries(test_device_manager PRIVATE strata_common)
+    add_test(NAME test_device_manager COMMAND test_device_manager)
+    set_tests_properties(test_protocol test_cache test_device_manager PROPERTIES TIMEOUT 60)
+endif()
+
+configure_file(systemd/stratad.service.in stratad.service @ONLY)
+configure_file(systemd/io.github.lebedenko.Strata.service.in io.github.lebedenko.Strata.service
+               @ONLY)
+install(
+    TARGETS stratad strata-cli
+    DESTINATION ${CMAKE_INSTALL_BINDIR}
+    COMPONENT Runtime)
+install(
+    FILES "${CMAKE_CURRENT_BINARY_DIR}/stratad.service"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/systemd/user
+    COMPONENT Systemd)
+install(
+    FILES "${CMAKE_CURRENT_BINARY_DIR}/io.github.lebedenko.Strata.service"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services
+    COMPONENT Runtime)
+install(
+    FILES udev/70-strata.rules
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/udev/rules.d
+    COMPONENT Udev)
+
+if(NOT BUILD_DESKTOP_APP)
+    if(ENABLE_FUZZING)
+        message(FATAL_ERROR "Decoder fuzzing requires BUILD_DESKTOP_APP")
+    endif()
+    return()
+endif()
+
 find_package(
     Qt6 6.5 REQUIRED
     COMPONENTS Core
@@ -52,7 +124,6 @@ find_package(
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
-find_package(PkgConfig REQUIRED)
 pkg_check_modules(TOML REQUIRED IMPORTED_TARGET tomlplusplus)
 
 qt_standard_project_setup()
@@ -110,62 +181,71 @@ target_link_libraries(
             Qt6::Svg
             PkgConfig::TOML)
 
-# Testing
-include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_decoder tests/test_decoder.cpp src/decoder/keycode_decoder.cpp)
+    target_include_directories(test_decoder PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(test_decoder PRIVATE Qt6::Core)
+    add_test(NAME test_decoder COMMAND test_decoder)
 
-add_executable(test_decoder tests/test_decoder.cpp src/decoder/keycode_decoder.cpp)
-target_include_directories(test_decoder PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(test_decoder PRIVATE Qt6::Core)
-add_test(NAME test_decoder COMMAND test_decoder)
+    add_executable(test_config tests/test_config.cpp src/config/config_manager.cpp)
+    target_include_directories(test_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(test_config PRIVATE Qt6::Core PkgConfig::TOML)
+    add_test(NAME test_config COMMAND test_config)
 
-add_executable(test_config tests/test_config.cpp src/config/config_manager.cpp)
-target_include_directories(test_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(test_config PRIVATE Qt6::Core PkgConfig::TOML)
-add_test(NAME test_config COMMAND test_config)
+    add_executable(
+        test_layout_model tests/test_layout_model.cpp src/model/keymap_model.cpp
+                          src/decoder/keycode_decoder.cpp src/dbus/strata_dbus_client.cpp)
+    target_include_directories(test_layout_model PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(test_layout_model PRIVATE Qt6::Core Qt6::DBus)
+    add_test(NAME test_layout_model COMMAND test_layout_model)
 
-add_executable(test_layout_model tests/test_layout_model.cpp src/model/keymap_model.cpp
-                                 src/decoder/keycode_decoder.cpp src/dbus/strata_dbus_client.cpp)
-target_include_directories(test_layout_model PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(test_layout_model PRIVATE Qt6::Core Qt6::DBus)
-add_test(NAME test_layout_model COMMAND test_layout_model)
+    find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+    add_executable(
+        test_lifecycle
+        tests/test_lifecycle.cpp
+        src/dbus/strata_dbus_client.cpp
+        src/model/keymap_model.cpp
+        src/decoder/keycode_decoder.cpp
+        src/config/config_manager.cpp
+        src/tray/tray_manager.cpp
+        src/tray/status_notifier_item.cpp
+        src/tray/dbus_menu.cpp)
+    target_include_directories(test_lifecycle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(test_lifecycle PRIVATE Qt6::Widgets Qt6::DBus Qt6::Quick Qt6::Qml
+                                                 PkgConfig::TOML)
+    add_test(NAME test_lifecycle COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test_lifecycle>)
+    set_tests_properties(
+        test_lifecycle PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" WORKING_DIRECTORY
+                                  ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
 
-find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
-add_executable(
-    test_lifecycle
-    tests/test_lifecycle.cpp
-    src/dbus/strata_dbus_client.cpp
-    src/model/keymap_model.cpp
-    src/decoder/keycode_decoder.cpp
-    src/config/config_manager.cpp
-    src/tray/tray_manager.cpp
-    src/tray/status_notifier_item.cpp
-    src/tray/dbus_menu.cpp)
-target_include_directories(test_lifecycle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(test_lifecycle PRIVATE Qt6::Widgets Qt6::DBus Qt6::Quick Qt6::Qml
-                                             PkgConfig::TOML)
-add_test(NAME test_lifecycle COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test_lifecycle>)
-set_tests_properties(
-    test_lifecycle PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" WORKING_DIRECTORY
-                              ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+    # Tests locate fixtures independently of the selected build directory.
+    target_compile_definitions(test_layout_model
+                               PRIVATE STRATA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(test_decoder test_config test_layout_model test_lifecycle
+                         PROPERTIES TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# Installation
-include(GNUInstallDirs)
+endif()
 
-install(TARGETS strata DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(
+    TARGETS strata
+    DESTINATION ${CMAKE_INSTALL_BINDIR}
+    COMPONENT Runtime)
 
-install(FILES desktop/io.github.lebedenko.Strata.desktop
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(
+    FILES desktop/io.github.lebedenko.Strata.desktop
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+    COMPONENT Runtime)
 
-install(FILES desktop/strata.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(
+    FILES desktop/strata.svg
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+    COMPONENT Runtime)
 
-install(FILES resources/layouts/eyelash_corne.json resources/layouts/voyager.json
-              resources/layouts/twindial25.json DESTINATION ${CMAKE_INSTALL_DATADIR}/strata/layouts)
-
-# Tests locate fixtures independently of the selected build directory.
-target_compile_definitions(test_layout_model
-                           PRIVATE STRATA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-set_tests_properties(test_decoder test_config test_layout_model test_lifecycle
-                     PROPERTIES TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+install(
+    FILES resources/layouts/eyelash_corne.json resources/layouts/voyager.json
+          resources/layouts/twindial25.json
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/strata/layouts
+    COMPONENT Runtime)
 
 # Qt imported tool targets select the configured Qt installation.
 string(CONCAT qt_tools_json "{\"qmllint\":\"$<TARGET_FILE:Qt6::qmllint>\","
