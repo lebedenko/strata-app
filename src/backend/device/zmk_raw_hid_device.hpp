@@ -15,17 +15,17 @@ public:
                              std::string id = "");
     ~ZmkRawHidDevice() override;
 
-    std::string id() const override { return id_; }
-    DeviceType type() const override { return DeviceType::ZmkRawHid; }
-    std::string name() const override { return name_; }
-    std::string deviceNode() const override { return deviceNode_; }
-    std::string buildId() const override { return buildId_; }
-    DeviceCapability capabilities() const override {
+    [[nodiscard]] std::string id() const override { return id_; }
+    [[nodiscard]] DeviceType type() const override { return DeviceType::ZmkRawHid; }
+    [[nodiscard]] std::string name() const override { return name_; }
+    [[nodiscard]] std::string deviceNode() const override { return deviceNode_; }
+    [[nodiscard]] std::string buildId() const override { return buildId_; }
+    [[nodiscard]] DeviceCapability capabilities() const override {
         return DeviceCapability::ActiveLayerNotify | DeviceCapability::ReadableKeymap |
                DeviceCapability::ControllableLayer;
     }
-    bool isOpen() const override { return fd_ >= 0; }
-    int fd() const override { return fd_; }
+    [[nodiscard]] bool isOpen() const override { return fd_ >= 0; }
+    [[nodiscard]] int fd() const override { return fd_; }
 
     bool open() override;
     void close() override;
@@ -40,6 +40,7 @@ public:
     bool setLayer(uint8_t layer, bool lock) override;
 
 private:
+    void closeDevice() noexcept;
     bool writeReport(std::span<const uint8_t> data);
     void handleReport(std::span<const uint8_t> data);
 

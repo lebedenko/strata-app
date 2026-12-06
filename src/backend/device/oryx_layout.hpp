@@ -23,6 +23,6 @@ KeyBinding parseOryxKey(uint8_t pos, const nlohmann::json &keyJson);
 std::string qmkCodeToLabel(std::string_view code);
 
 // Category classification for layout styling
-std::string determineCategory(std::string_view label, std::string_view holdLabel);
+std::string_view determineCategory(std::string_view label, std::string_view holdLabel);
 
 } // namespace strata::oryx

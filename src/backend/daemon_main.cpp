@@ -3,6 +3,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -39,7 +40,7 @@ void print_help(std::string_view prog) {
 
 } // namespace
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[]) try {
     bool verbose = false;
     bool quiet = false;
 
@@ -158,7 +159,7 @@ int main(int argc, char *argv[]) {
         }
 
         dev->setOnLayerState([&, id](uint8_t index, uint32_t mask, std::string name,
-                                     std::string buildId) {
+                                     const std::string &buildId) {
             auto &st = device_statuses[id];
             st.activeLayerIndex = index;
             st.activeLayerMask = mask;
@@ -167,27 +168,26 @@ int main(int argc, char *argv[]) {
             }
 
             auto it = device_keymaps.find(id);
-            if (it == device_keymaps.end() || it->second.layers.empty()) {
-                if (!st.buildId.empty()) {
-                    auto cached = cache.load(st.name, st.buildId);
-                    if (cached && !cached->layers.empty()) {
-                        device_keymaps[id] = std::move(*cached);
-                        st.cached = true;
-                        st.layersCount = static_cast<uint8_t>(device_keymaps[id].layers.size());
-                        LOG_INFO("Loaded keymap for {} (build {}) from cache upon layer state "
-                                 "update ({} layers)",
-                                 st.name, st.buildId, device_keymaps[id].layers.size());
-                        pending_probes.erase(id);
-                        if (dbus_server) {
-                            dbus_server->emit_keymap_loaded(id, st.buildId, "cache",
-                                                            static_cast<uint32_t>(st.layersCount));
-                        }
-                    } else if (auto *d = device_mgr.getDevice(id)) {
-                        LOG_INFO("Keymap missing for active device {}. Querying summary from "
-                                 "hardware...",
-                                 id);
-                        d->queryKeymapSummary();
+            if ((it == device_keymaps.end() || it->second.layers.empty()) &&
+                (!st.buildId.empty())) {
+                auto cached = cache.load(st.name, st.buildId);
+                if (cached && !cached->layers.empty()) {
+                    device_keymaps[id] = std::move(*cached);
+                    st.cached = true;
+                    st.layersCount = static_cast<uint8_t>(device_keymaps[id].layers.size());
+                    LOG_INFO("Loaded keymap for {} (build {}) from cache upon layer state "
+                             "update ({} layers)",
+                             st.name, st.buildId, device_keymaps[id].layers.size());
+                    pending_probes.erase(id);
+                    if (dbus_server) {
+                        dbus_server->emit_keymap_loaded(id, st.buildId, "cache",
+                                                        static_cast<uint32_t>(st.layersCount));
                     }
+                } else if (auto *d = device_mgr.getDevice(id)) {
+                    LOG_INFO("Keymap missing for active device {}. Querying summary from "
+                             "hardware...",
+                             id);
+                    d->queryKeymapSummary();
                 }
             }
 
@@ -259,26 +259,25 @@ int main(int argc, char *argv[]) {
             LOG_DEBUG("Received layer info for {}: index={}, name='{}'", id, info.index, info.name);
 
             auto &km = device_keymaps[id];
-            auto it =
-                std::find_if(km.layers.begin(), km.layers.end(),
-                             [&](const strata::LayerInfo &l) { return l.index == info.index; });
+            auto it = std::ranges::find_if(
+                km.layers, [&](const strata::LayerInfo &l) { return l.index == info.index; });
             if (it != km.layers.end()) {
                 *it = info;
             } else {
                 km.layers.push_back(info);
             }
 
-            std::sort(km.layers.begin(), km.layers.end(),
-                      [](const strata::LayerInfo &a, const strata::LayerInfo &b) {
-                          return a.index < b.index;
-                      });
+            std::ranges::sort(km.layers,
+                              [](const strata::LayerInfo &a, const strata::LayerInfo &b) {
+                                  return a.index < b.index;
+                              });
 
             if (km.layers.size() < km.summary.layerCount) {
                 if (auto *d = device_mgr.getDevice(id)) {
                     d->queryLayerInfo(static_cast<uint8_t>(km.layers.size()));
                 }
             } else {
-                cache.save(km);
+                (void)cache.save(km);
                 device_statuses[id].cached = true;
                 LOG_INFO("Keymap discovery complete for {} ({} layers). Saved to cache.", id,
                          km.layers.size());
@@ -295,18 +294,16 @@ int main(int argc, char *argv[]) {
 
             auto &km = device_keymaps[id];
             auto &list = km.bindings[layer];
-            auto it = std::find_if(list.begin(), list.end(), [&](const strata::KeyBinding &b) {
-                return b.pos == binding.pos;
-            });
+            auto it = std::ranges::find_if(
+                list, [&](const strata::KeyBinding &b) { return b.pos == binding.pos; });
             if (it != list.end()) {
                 *it = binding;
             } else {
                 list.push_back(binding);
             }
-            std::sort(list.begin(), list.end(),
-                      [](const strata::KeyBinding &a, const strata::KeyBinding &b) {
-                          return a.pos < b.pos;
-                      });
+            std::ranges::sort(list, [](const strata::KeyBinding &a, const strata::KeyBinding &b) {
+                return a.pos < b.pos;
+            });
 
             if (binding.pos + 1 < km.summary.keysPerLayer) {
                 if (auto *d = device_mgr.getDevice(id)) {
@@ -314,7 +311,7 @@ int main(int argc, char *argv[]) {
                 }
             } else {
                 auto &st = device_statuses[id];
-                cache.update_bindings(st.name, st.buildId, layer, list);
+                (void)cache.update_bindings(st.name, st.buildId, layer, list);
                 LOG_INFO("Loaded all {} bindings for {} layer {}", list.size(), id, layer);
                 if (km.summary.sensorsPerLayer > 0) {
                     if (auto *d = device_mgr.getDevice(id)) {
@@ -334,7 +331,7 @@ int main(int argc, char *argv[]) {
 
             auto &km = device_keymaps[id];
             auto &list = km.sensorBindings[layer];
-            auto it = std::find_if(list.begin(), list.end(), [&](const strata::SensorBinding &b) {
+            auto it = std::ranges::find_if(list, [&](const strata::SensorBinding &b) {
                 return b.sensorIndex == binding.sensorIndex;
             });
             if (it != list.end()) {
@@ -342,10 +339,10 @@ int main(int argc, char *argv[]) {
             } else {
                 list.push_back(binding);
             }
-            std::sort(list.begin(), list.end(),
-                      [](const strata::SensorBinding &a, const strata::SensorBinding &b) {
-                          return a.sensorIndex < b.sensorIndex;
-                      });
+            std::ranges::sort(list,
+                              [](const strata::SensorBinding &a, const strata::SensorBinding &b) {
+                                  return a.sensorIndex < b.sensorIndex;
+                              });
 
             if (binding.sensorIndex + 1 < km.summary.sensorsPerLayer) {
                 if (auto *d = device_mgr.getDevice(id)) {
@@ -353,12 +350,12 @@ int main(int argc, char *argv[]) {
                 }
             } else {
                 auto &st = device_statuses[id];
-                cache.update_sensor_bindings(st.name, st.buildId, layer, list);
+                (void)cache.update_sensor_bindings(st.name, st.buildId, layer, list);
                 LOG_INFO("Loaded all {} sensor bindings for {} layer {}", list.size(), id, layer);
             }
         });
 
-        dev->setOnDisconnect([&, id]() {
+        dev->setOnDisconnect([&, id] {
             LOG_INFO("Device disconnected: {}", id);
             pending_probes.erase(id);
             if (dbus_server) {
@@ -396,7 +393,7 @@ int main(int argc, char *argv[]) {
                     oryxData->deviceName = status.name;
                     oryxData->buildId = buildId;
                     oryxData->summary.buildId = buildId;
-                    cache.save(*oryxData);
+                    (void)cache.save(*oryxData);
                     device_keymaps[id] = std::move(*oryxData);
                     status.cached = true;
                     status.layersCount = device_keymaps[id].layers.size();
@@ -437,8 +434,9 @@ int main(int argc, char *argv[]) {
             }
             dev->queryCurrentLayer();
             dev->queryKeymapSummary();
-            pending_probes[id] = {std::chrono::steady_clock::now() + std::chrono::milliseconds(400),
-                                  5};
+            pending_probes[id] = {.nextQueryTime = std::chrono::steady_clock::now() +
+                                                   std::chrono::milliseconds(400),
+                                  .retriesLeft = 5};
         }
     });
 
@@ -463,8 +461,8 @@ int main(int argc, char *argv[]) {
 
     // Initialize D-Bus server callbacks
     strata::DBusServer::Callbacks dbus_cbs;
-    dbus_cbs.get_devices = [&]() { return device_mgr.allDevices(); };
-    dbus_cbs.get_active_device = [&]() { return device_mgr.activeDevice(); };
+    dbus_cbs.get_devices = [&] { return device_mgr.allDevices(); };
+    dbus_cbs.get_active_device = [&] { return device_mgr.activeDevice(); };
     dbus_cbs.set_active_device = [&](const std::string &id) {
         return device_mgr.setActiveDevice(id);
     };
@@ -554,33 +552,29 @@ int main(int argc, char *argv[]) {
             }
         }
         if (it == device_keymaps.end()) {
-            if (auto *dev = device_mgr.getDevice(targetId)) {
-                if (dev->isOpen()) {
-                    dev->queryKeymapSummary();
-                }
+            if (auto *dev = device_mgr.getDevice(targetId); dev != nullptr && dev->isOpen()) {
+                dev->queryKeymapSummary();
             }
+
             return std::nullopt;
         }
 
         auto &km = it->second;
         if (layer_idx != 255) {
             if (!km.bindings.contains(static_cast<uint8_t>(layer_idx))) {
-                if (auto *dev = device_mgr.getDevice(targetId)) {
-                    if (dev->isOpen() && km.summary.keysPerLayer > 0) {
-                        LOG_INFO("Fetching bindings for {} layer {} from hardware...", targetId,
-                                 layer_idx);
-                        dev->queryLayerBinding(static_cast<uint8_t>(layer_idx), 0);
-                    }
+                if (auto *dev = device_mgr.getDevice(targetId);
+                    dev != nullptr && dev->isOpen() && km.summary.keysPerLayer > 0) {
+                    LOG_INFO("Fetching bindings for {} layer {} from hardware...", targetId,
+                             layer_idx);
+                    dev->queryLayerBinding(static_cast<uint8_t>(layer_idx), 0);
                 }
             }
             if (km.summary.sensorsPerLayer > 0 &&
                 !km.sensorBindings.contains(static_cast<uint8_t>(layer_idx))) {
-                if (auto *dev = device_mgr.getDevice(targetId)) {
-                    if (dev->isOpen()) {
-                        LOG_INFO("Fetching sensor bindings for {} layer {} from hardware...",
-                                 targetId, layer_idx);
-                        dev->querySensorBinding(static_cast<uint8_t>(layer_idx), 0);
-                    }
+                if (auto *dev = device_mgr.getDevice(targetId); dev != nullptr && dev->isOpen()) {
+                    LOG_INFO("Fetching sensor bindings for {} layer {} from hardware...", targetId,
+                             layer_idx);
+                    dev->querySensorBinding(static_cast<uint8_t>(layer_idx), 0);
                 }
             }
         }
@@ -617,7 +611,7 @@ int main(int argc, char *argv[]) {
                 oryxData->deviceName = dev->name();
                 oryxData->buildId = buildId;
                 oryxData->summary.buildId = buildId;
-                cache.save(*oryxData);
+                (void)cache.save(*oryxData);
                 device_keymaps[targetId] = std::move(*oryxData);
                 auto &st = device_statuses[targetId];
                 st.layersCount = device_keymaps[targetId].layers.size();
@@ -636,7 +630,7 @@ int main(int argc, char *argv[]) {
         LOG_INFO("Refreshing keymap for {} from hardware...", targetId);
         auto &km = device_keymaps[targetId];
         auto &st = device_statuses[targetId];
-        cache.remove(st.name, st.buildId);
+        (void)cache.remove(st.name, st.buildId);
         km.layers.clear();
         km.bindings.clear();
         km.sensorBindings.clear();
@@ -645,7 +639,7 @@ int main(int argc, char *argv[]) {
         return true;
     };
 
-    dbus_cbs.clear_cache = [&]() -> bool {
+    dbus_cbs.clear_cache = [&] -> bool {
         LOG_INFO("Clearing keymap cache...");
         return cache.clear();
     };
@@ -698,14 +692,13 @@ int main(int argc, char *argv[]) {
             auto now = std::chrono::steady_clock::now();
             for (auto it = pending_probes.begin(); it != pending_probes.end();) {
                 if (now >= it->second.nextQueryTime) {
-                    if (auto *d = device_mgr.getDevice(it->first)) {
-                        if (d->isOpen()) {
-                            LOG_DEBUG("Retrying hardware keymap query for {} ({} retries left)",
-                                      it->first, it->second.retriesLeft);
-                            d->queryCurrentLayer();
-                            d->queryKeymapSummary();
-                        }
+                    if (auto *d = device_mgr.getDevice(it->first); d != nullptr && d->isOpen()) {
+                        LOG_DEBUG("Retrying hardware keymap query for {} ({} retries left)",
+                                  it->first, it->second.retriesLeft);
+                        d->queryCurrentLayer();
+                        d->queryKeymapSummary();
                     }
+
                     if (--it->second.retriesLeft <= 0) {
                         it = pending_probes.erase(it);
                     } else {
@@ -725,4 +718,10 @@ int main(int argc, char *argv[]) {
     dbus_server.reset();
     LOG_INFO("stratad stopped cleanly.");
     return 0;
+} catch (const std::exception &error) {
+    std::cerr << "stratad: " << error.what() << '\n';
+    return 1;
+} catch (...) {
+    std::cerr << "stratad: unexpected error\n";
+    return 1;
 }

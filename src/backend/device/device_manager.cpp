@@ -42,14 +42,13 @@ bool hasRawHidUsagePage(const std::filesystem::path &descPath) {
         return false;
     }
 
-    auto it =
-        std::search(buffer.begin(), buffer.end(), RawHidUsagePage.begin(), RawHidUsagePage.end());
-    return it != buffer.end();
+    auto it = std::ranges::search(buffer, RawHidUsagePage);
+    return !it.empty();
 }
 
 std::string toLower(std::string str) {
-    std::transform(str.begin(), str.end(), str.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::ranges::transform(str, str.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return str;
 }
 
@@ -63,11 +62,11 @@ DeviceManager::~DeviceManager() {
     }
     devices_.clear();
 
-    if (monitor_) {
+    if (monitor_ != nullptr) {
         udev_monitor_unref(monitor_);
         monitor_ = nullptr;
     }
-    if (udev_) {
+    if (udev_ != nullptr) {
         udev_unref(udev_);
         udev_ = nullptr;
     }
@@ -75,13 +74,13 @@ DeviceManager::~DeviceManager() {
 
 bool DeviceManager::init() {
     udev_ = udev_new();
-    if (!udev_) {
+    if (udev_ == nullptr) {
         log::error("Failed to initialize libudev context");
         return false;
     }
 
     monitor_ = udev_monitor_new_from_netlink(udev_, "udev");
-    if (!monitor_) {
+    if (monitor_ == nullptr) {
         log::error("Failed to create udev monitor");
         return false;
     }
@@ -157,7 +156,7 @@ std::vector<IDevice *> DeviceManager::allDevices() const {
 
 bool DeviceManager::setActiveDevice(const std::string &id) {
     auto *dev = getDevice(id);
-    if (!dev) {
+    if (dev == nullptr) {
         return false;
     }
     std::string actualId = dev->id();
@@ -190,22 +189,19 @@ std::unique_ptr<IDevice> DeviceManager::probeDevice(const std::string &devNode,
     while (std::getline(stream, line)) {
         if (line.starts_with("HID_UNIQ=")) {
             uniq = line.substr(9);
-            std::replace(uniq.begin(), uniq.end(), '/', '_');
+            std::ranges::replace(uniq, '/', '_');
             break;
         }
     }
 
-    bool isCorne = (ueventLower.find(CorneVid) != std::string::npos &&
-                    ueventLower.find(CornePid) != std::string::npos) ||
-                   ueventLower.find("eyelash corne") != std::string::npos;
+    bool isCorne = (ueventLower.contains(CorneVid) && ueventLower.contains(CornePid)) ||
+                   ueventLower.contains("eyelash corne");
 
-    bool isVoyager = (ueventLower.find(VoyagerVid) != std::string::npos &&
-                      ueventLower.find(VoyagerPid) != std::string::npos) ||
-                     ueventLower.find("voyager") != std::string::npos;
+    bool isVoyager = (ueventLower.contains(VoyagerVid) && ueventLower.contains(VoyagerPid)) ||
+                     ueventLower.contains("voyager");
 
-    bool isTwinDial = (ueventLower.find(TwinDialVid) != std::string::npos &&
-                       ueventLower.find(TwinDialPid) != std::string::npos) ||
-                      ueventLower.find("twindial") != std::string::npos;
+    bool isTwinDial = (ueventLower.contains(TwinDialVid) && ueventLower.contains(TwinDialPid)) ||
+                      ueventLower.contains("twindial");
 
     if (isCorne) {
         if (hasRawHidUsagePage(descPath)) {
@@ -231,12 +227,10 @@ std::unique_ptr<IDevice> DeviceManager::probeDevice(const std::string &devNode,
             return std::make_unique<QmkVoyagerDevice>(devNode, "ZSA Voyager", id, layoutHash,
                                                       layoutRev);
         }
-    } else if (isTwinDial) {
-        if (hasRawHidUsagePage(descPath)) {
-            log::info("Detected TwinDial 25 Raw HID node at {}", devNode);
-            std::string id = uniq.empty() ? "twindial25" : sanitizeId("twindial25_" + uniq);
-            return std::make_unique<ZmkRawHidDevice>(devNode, "TwinDial 25", id);
-        }
+    } else if (isTwinDial && hasRawHidUsagePage(descPath)) {
+        log::info("Detected TwinDial 25 Raw HID node at {}", devNode);
+        std::string id = uniq.empty() ? "twindial25" : sanitizeId("twindial25_" + uniq);
+        return std::make_unique<ZmkRawHidDevice>(devNode, "TwinDial 25", id);
     }
 
     return nullptr;
@@ -244,7 +238,7 @@ std::unique_ptr<IDevice> DeviceManager::probeDevice(const std::string &devNode,
 
 void DeviceManager::scanExistingDevices() {
     struct udev_enumerate *enumerate = udev_enumerate_new(udev_);
-    if (!enumerate) {
+    if (enumerate == nullptr) {
         return;
     }
 
@@ -257,12 +251,12 @@ void DeviceManager::scanExistingDevices() {
     udev_list_entry_foreach(entry, devEntries) {
         const char *path = udev_list_entry_get_name(entry);
         struct udev_device *dev = udev_device_new_from_syspath(udev_, path);
-        if (!dev) {
+        if (dev == nullptr) {
             continue;
         }
 
         const char *devnode = udev_device_get_devnode(dev);
-        if (devnode) {
+        if (devnode != nullptr) {
             auto candidate = probeDevice(devnode, path);
             if (candidate) {
                 if (candidate->open()) {
@@ -286,7 +280,7 @@ void DeviceManager::scanExistingDevices() {
 
 void DeviceManager::handleUdevEvent() {
     struct udev_device *dev = udev_monitor_receive_device(monitor_);
-    if (!dev) {
+    if (dev == nullptr) {
         return;
     }
 
@@ -294,12 +288,12 @@ void DeviceManager::handleUdevEvent() {
     const char *devnode = udev_device_get_devnode(dev);
     const char *syspath = udev_device_get_syspath(dev);
 
-    if (action && devnode) {
+    if ((action != nullptr) && (devnode != nullptr)) {
         std::string act(action);
         std::string node(devnode);
 
         if (act == "add") {
-            auto candidate = probeDevice(node, syspath ? syspath : "");
+            auto candidate = probeDevice(node, (syspath != nullptr) ? syspath : "");
             if (candidate && candidate->open()) {
                 std::string id = candidate->id();
                 IDevice *ptr = candidate.get();
@@ -339,20 +333,19 @@ void DeviceManager::handleUdevEvent() {
 void DeviceManager::poll(std::chrono::milliseconds timeout) {
     std::vector<struct pollfd> pfds;
     if (monitorFd_ >= 0) {
-        pfds.push_back({monitorFd_, POLLIN, 0});
+        pfds.push_back({.fd = monitorFd_, .events = POLLIN, .revents = 0});
     }
     for (const auto &[id, dev] : devices_) {
         int devFd = dev->fd();
         if (devFd >= 0) {
-            pfds.push_back({devFd, POLLIN, 0});
+            pfds.push_back({.fd = devFd, .events = POLLIN, .revents = 0});
         }
     }
 
     int ret = ::poll(pfds.data(), pfds.size(), static_cast<int>(timeout.count()));
-    if (ret > 0) {
-        if (monitorFd_ >= 0 && (pfds[0].revents & POLLIN)) {
-            handleUdevEvent();
-        }
+    if ((ret > 0) && (monitorFd_ >= 0 && ((static_cast<unsigned>(pfds[0].revents) &
+                                           static_cast<unsigned>(POLLIN)) != 0))) {
+        handleUdevEvent();
     }
 
     for (auto &[id, dev] : devices_) {

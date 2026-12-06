@@ -17,18 +17,20 @@ public:
     [[nodiscard]] std::optional<KeymapData> load(std::string_view device_name,
                                                  std::string_view build_id) const;
 
-    bool save(const KeymapData &data) const;
+    [[nodiscard]] bool save(const KeymapData &data) const;
 
-    bool update_bindings(std::string_view device_name, std::string_view build_id, uint8_t layer_idx,
-                         const std::vector<KeyBinding> &bindings) const;
+    [[nodiscard]] bool update_bindings(std::string_view device_name, std::string_view build_id,
+                                       uint8_t layer_idx,
+                                       const std::vector<KeyBinding> &bindings) const;
 
-    bool update_sensor_bindings(std::string_view device_name, std::string_view build_id,
-                                uint8_t layer_idx,
-                                const std::vector<SensorBinding> &sensor_bindings) const;
+    [[nodiscard]] bool
+    update_sensor_bindings(std::string_view device_name, std::string_view build_id,
+                           uint8_t layer_idx,
+                           const std::vector<SensorBinding> &sensor_bindings) const;
 
-    bool clear() const;
+    [[nodiscard]] bool clear() const;
 
-    bool remove(std::string_view device_name, std::string_view build_id) const;
+    [[nodiscard]] bool remove(std::string_view device_name, std::string_view build_id) const;
 
     [[nodiscard]] std::vector<std::string>
     list_cached_builds(std::string_view device_name = "") const;

@@ -14,14 +14,14 @@ class IDevice {
 public:
     virtual ~IDevice() = default;
 
-    virtual std::string id() const = 0;
-    virtual DeviceType type() const = 0;
-    virtual std::string name() const = 0;
-    virtual std::string deviceNode() const = 0;
-    virtual std::string buildId() const = 0;
-    virtual DeviceCapability capabilities() const = 0;
-    virtual bool isOpen() const = 0;
-    virtual int fd() const { return -1; }
+    [[nodiscard]] virtual std::string id() const = 0;
+    [[nodiscard]] virtual DeviceType type() const = 0;
+    [[nodiscard]] virtual std::string name() const = 0;
+    [[nodiscard]] virtual std::string deviceNode() const = 0;
+    [[nodiscard]] virtual std::string buildId() const = 0;
+    [[nodiscard]] virtual DeviceCapability capabilities() const = 0;
+    [[nodiscard]] virtual bool isOpen() const = 0;
+    [[nodiscard]] virtual int fd() const { return -1; }
 
     [[nodiscard]] bool hasCapability(DeviceCapability cap) const noexcept {
         return strata::hasCapability(capabilities(), cap);
@@ -58,8 +58,8 @@ public:
     virtual bool updateBrightness([[maybe_unused]] bool increase) { return false; }
 
     // Callbacks
-    using LayerStateCb =
-        std::function<void(uint8_t index, uint32_t mask, std::string name, std::string buildId)>;
+    using LayerStateCb = std::function<void(uint8_t index, uint32_t mask, std::string name,
+                                            const std::string &buildId)>;
     using SummaryCb = std::function<void(const KeymapSummary &)>;
     using LayerInfoCb = std::function<void(const LayerInfo &)>;
     using BindingCb = std::function<void(uint8_t layer, const KeyBinding &)>;

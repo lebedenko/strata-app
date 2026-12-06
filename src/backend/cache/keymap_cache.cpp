@@ -23,10 +23,10 @@ KeymapCache::KeymapCache(fs::path cache_dir)
 }
 
 fs::path KeymapCache::resolve_default_cache_dir() {
-    if (const char *xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) {
+    if (const char *xdg = std::getenv("XDG_CACHE_HOME"); (xdg != nullptr) && ((*xdg) != 0)) {
         return fs::path(xdg) / "strata" / "keymaps";
     }
-    if (const char *home = std::getenv("HOME"); home && *home) {
+    if (const char *home = std::getenv("HOME"); (home != nullptr) && ((*home) != 0)) {
         return fs::path(home) / ".cache" / "strata" / "keymaps";
     }
     return fs::temp_directory_path() / "strata" / "keymaps";
@@ -85,7 +85,7 @@ std::optional<KeymapData> KeymapCache::load(std::string_view device_name,
         if (j.contains("bindings") && j["bindings"].is_object()) {
             for (auto it = j["bindings"].begin(); it != j["bindings"].end(); ++it) {
                 try {
-                    uint8_t layer_idx = static_cast<uint8_t>(std::stoul(it.key()));
+                    auto layer_idx = static_cast<uint8_t>(std::stoul(it.key()));
                     std::vector<KeyBinding> b_list;
                     if (it.value().is_array()) {
                         for (const auto &b_item : it.value()) {
@@ -111,7 +111,7 @@ std::optional<KeymapData> KeymapCache::load(std::string_view device_name,
         if (j.contains("sensor_bindings") && j["sensor_bindings"].is_object()) {
             for (auto it = j["sensor_bindings"].begin(); it != j["sensor_bindings"].end(); ++it) {
                 try {
-                    uint8_t layer_idx = static_cast<uint8_t>(std::stoul(it.key()));
+                    auto layer_idx = static_cast<uint8_t>(std::stoul(it.key()));
                     std::vector<SensorBinding> s_list;
                     if (it.value().is_array()) {
                         for (const auto &s_item : it.value()) {
@@ -172,14 +172,18 @@ bool KeymapCache::save(const KeymapData &data) const {
                               {"behavior", b.behavior},
                               {"param1", b.param1},
                               {"param2", b.param2}};
-                if (!b.primaryLabel.empty())
+                if (!b.primaryLabel.empty()) {
                     b_obj["primaryLabel"] = b.primaryLabel;
-                if (!b.secondaryLabel.empty())
+                }
+                if (!b.secondaryLabel.empty()) {
                     b_obj["secondaryLabel"] = b.secondaryLabel;
-                if (!b.category.empty())
+                }
+                if (!b.category.empty()) {
                     b_obj["category"] = b.category;
-                if (!b.tooltip.empty())
+                }
+                if (!b.tooltip.empty()) {
                     b_obj["tooltip"] = b.tooltip;
+                }
                 b_arr.push_back(std::move(b_obj));
             }
             bindings_obj[std::to_string(layer_idx)] = b_arr;

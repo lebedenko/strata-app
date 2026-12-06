@@ -12,35 +12,39 @@ enum class DeviceType {
     QmkVoyager,
 };
 
-enum class DeviceCapability : uint32_t {
-    None = 0,
-    ActiveLayerNotify = 1 << 0,
-    ReadableKeymap = 1 << 1,
-    ControllableLayer = 1 << 2,
-    LightingControl = 1 << 3,
-    PhysicalKeyEvents = 1 << 4,
-    BatteryReporting = 1 << 5,
-};
+enum class
+#ifdef __clang__
+    [[clang::flag_enum]]
+#endif
+    DeviceCapability : uint32_t {
+        None = 0,
+        ActiveLayerNotify = 1U << 0U,
+        ReadableKeymap = 1U << 1U,
+        ControllableLayer = 1U << 2U,
+        LightingControl = 1U << 3U,
+        PhysicalKeyEvents = 1U << 4U,
+        BatteryReporting = 1U << 5U,
+    };
 
-inline constexpr DeviceCapability operator|(DeviceCapability a, DeviceCapability b) noexcept {
+constexpr DeviceCapability operator|(DeviceCapability a, DeviceCapability b) noexcept {
     return static_cast<DeviceCapability>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
 }
 
-inline constexpr DeviceCapability operator&(DeviceCapability a, DeviceCapability b) noexcept {
+constexpr DeviceCapability operator&(DeviceCapability a, DeviceCapability b) noexcept {
     return static_cast<DeviceCapability>(static_cast<uint32_t>(a) & static_cast<uint32_t>(b));
 }
 
-inline constexpr DeviceCapability &operator|=(DeviceCapability &a, DeviceCapability b) noexcept {
+constexpr DeviceCapability &operator|=(DeviceCapability &a, DeviceCapability b) noexcept {
     a = a | b;
     return a;
 }
 
-inline constexpr DeviceCapability &operator&=(DeviceCapability &a, DeviceCapability b) noexcept {
+constexpr DeviceCapability &operator&=(DeviceCapability &a, DeviceCapability b) noexcept {
     a = a & b;
     return a;
 }
 
-inline constexpr bool hasCapability(DeviceCapability mask, DeviceCapability cap) noexcept {
+constexpr bool hasCapability(DeviceCapability mask, DeviceCapability cap) noexcept {
     return (static_cast<uint32_t>(mask) & static_cast<uint32_t>(cap)) == static_cast<uint32_t>(cap);
 }
 
@@ -76,13 +80,13 @@ struct LayerInfo {
 
 struct KeyBinding {
     uint8_t pos{0};
-    std::string behavior{};
+    std::string behavior;
     uint32_t param1{0};
     uint32_t param2{0};
-    std::string primaryLabel{};
-    std::string secondaryLabel{};
-    std::string category{};
-    std::string tooltip{};
+    std::string primaryLabel;
+    std::string secondaryLabel;
+    std::string category;
+    std::string tooltip;
 };
 
 struct SensorBinding {

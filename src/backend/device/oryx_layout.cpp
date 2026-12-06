@@ -1,5 +1,6 @@
 #include "device/oryx_layout.hpp"
 
+#include <array>
 #include <cctype>
 #include <curl/curl.h>
 #include <iostream>
@@ -20,22 +21,30 @@ size_t curlWriteCallback(void *contents, size_t size, size_t nmemb, void *userp)
 }
 
 std::string mapModifierName(std::string_view name) {
-    if (name == "leftCtrl")
+    if (name == "leftCtrl") {
         return "L_CTRL";
-    if (name == "leftShift")
+    }
+    if (name == "leftShift") {
         return "L_SHIFT";
-    if (name == "leftAlt")
+    }
+    if (name == "leftAlt") {
         return "L_ALT";
-    if (name == "leftGui")
+    }
+    if (name == "leftGui") {
         return "L_GUI";
-    if (name == "rightCtrl")
+    }
+    if (name == "rightCtrl") {
         return "R_CTRL";
-    if (name == "rightShift")
+    }
+    if (name == "rightShift") {
         return "R_SHIFT";
-    if (name == "rightAlt")
+    }
+    if (name == "rightAlt") {
         return "R_ALT";
-    if (name == "rightGui")
+    }
+    if (name == "rightGui") {
         return "R_GUI";
+    }
     return qmkCodeToLabel(name);
 }
 
@@ -44,11 +53,16 @@ std::string extractModifiersLabel(const nlohmann::json &actionJson) {
 
     if (actionJson.contains("modifiers") && actionJson["modifiers"].is_object()) {
         const auto &m = actionJson["modifiers"];
-        constexpr std::pair<std::string_view, std::string_view> modMap[] = {
-            {"leftCtrl", "L_CTRL"}, {"leftShift", "L_SHIFT"}, {"leftAlt", "L_ALT"},
-            {"leftGui", "L_GUI"},   {"rightCtrl", "R_CTRL"},  {"rightShift", "R_SHIFT"},
-            {"rightAlt", "R_ALT"},  {"rightGui", "R_GUI"},
-        };
+        constexpr std::array<std::pair<std::string_view, std::string_view>, 8> modMap{{
+            {"leftCtrl", "L_CTRL"},
+            {"leftShift", "L_SHIFT"},
+            {"leftAlt", "L_ALT"},
+            {"leftGui", "L_GUI"},
+            {"rightCtrl", "R_CTRL"},
+            {"rightShift", "R_SHIFT"},
+            {"rightAlt", "R_ALT"},
+            {"rightGui", "R_GUI"},
+        }};
         for (const auto &[jsonKey, label] : modMap) {
             auto it = m.find(jsonKey);
             if (it != m.end() && it->is_boolean() && it->get<bool>()) {
@@ -65,7 +79,7 @@ std::string extractModifiersLabel(const nlohmann::json &actionJson) {
     std::string result;
     for (size_t i = 0; i < mods.size(); ++i) {
         if (i > 0) {
-            result += "+";
+            result += '+';
         }
         result += mods[i];
     }
@@ -84,158 +98,232 @@ std::string qmkCodeToLabel(std::string_view code) {
         code.remove_prefix(3);
         hadKcPrefix = true;
     }
-    if (code == "GRAVE" || code == "GRV")
+    if (code == "GRAVE" || code == "GRV") {
         return "`";
-    if (code == "TILD")
+    }
+    if (code == "TILD") {
         return "~";
-    if (code == "EXLM")
+    }
+    if (code == "EXLM") {
         return "!";
-    if (code == "AT")
+    }
+    if (code == "AT") {
         return "@";
-    if (code == "HASH")
+    }
+    if (code == "HASH") {
         return "#";
-    if (code == "DLR")
+    }
+    if (code == "DLR") {
         return "$";
-    if (code == "PERC")
+    }
+    if (code == "PERC") {
         return "%";
-    if (code == "CIRC")
+    }
+    if (code == "CIRC") {
         return "^";
-    if (code == "AMPR")
+    }
+    if (code == "AMPR") {
         return "&";
-    if (code == "ASTR")
+    }
+    if (code == "ASTR") {
         return "*";
-    if (code == "LPRN")
+    }
+    if (code == "LPRN") {
         return "(";
-    if (code == "RPRN")
+    }
+    if (code == "RPRN") {
         return ")";
-    if (code == "MINUS" || code == "MINS")
+    }
+    if (code == "MINUS" || code == "MINS") {
         return "-";
-    if (code == "UNDS")
+    }
+    if (code == "UNDS") {
         return "_";
-    if (code == "EQUAL" || code == "EQL")
+    }
+    if (code == "EQUAL" || code == "EQL") {
         return "=";
-    if (code == "PLUS")
+    }
+    if (code == "PLUS") {
         return "+";
-    if (code == "LBRACKET" || code == "LBRC")
+    }
+    if (code == "LBRACKET" || code == "LBRC") {
         return "[";
-    if (code == "RBRACKET" || code == "RBRC")
+    }
+    if (code == "RBRACKET" || code == "RBRC") {
         return "]";
-    if (code == "LCBR")
+    }
+    if (code == "LCBR") {
         return "{";
-    if (code == "RCBR")
+    }
+    if (code == "RCBR") {
         return "}";
-    if (code == "BSLASH" || code == "BSLS")
+    }
+    if (code == "BSLASH" || code == "BSLS") {
         return "\\";
-    if (code == "PIPE")
+    }
+    if (code == "PIPE") {
         return "|";
-    if (code == "SLASH" || code == "SLSH")
+    }
+    if (code == "SLASH" || code == "SLSH") {
         return "/";
-    if (code == "QUES")
+    }
+    if (code == "QUES") {
         return "?";
-    if (code == "SCOLON" || code == "SCLN")
+    }
+    if (code == "SCOLON" || code == "SCLN") {
         return ";";
-    if (code == "COLON" || code == "COLN")
+    }
+    if (code == "COLON" || code == "COLN") {
         return ":";
-    if (code == "QUOTE" || code == "QUOT")
+    }
+    if (code == "QUOTE" || code == "QUOT") {
         return "'";
-    if (code == "DQUO" || code == "DQT")
+    }
+    if (code == "DQUO" || code == "DQT") {
         return "\"";
-    if (code == "COMMA" || code == "COMM")
+    }
+    if (code == "COMMA" || code == "COMM") {
         return ",";
-    if (code == "DOT")
+    }
+    if (code == "DOT") {
         return ".";
-    if (code == "LABK" || (hadKcPrefix && code == "LT"))
+    }
+    if (code == "LABK" || (hadKcPrefix && code == "LT")) {
         return "<";
-    if (code == "RABK" || (hadKcPrefix && code == "GT"))
+    }
+    if (code == "RABK" || (hadKcPrefix && code == "GT")) {
         return ">";
-    if (code == "SPACE" || code == "SPC")
+    }
+    if (code == "SPACE" || code == "SPC") {
         return "SPACE";
-    if (code == "TAB")
+    }
+    if (code == "TAB") {
         return "TAB";
-    if (code == "ENTER" || code == "ENT")
+    }
+    if (code == "ENTER" || code == "ENT") {
         return "ENTER";
-    if (code == "ESCAPE" || code == "ESC")
+    }
+    if (code == "ESCAPE" || code == "ESC") {
         return "ESC";
-    if (code == "BSPC" || code == "BSPACE" || code == "BACKSPACE")
+    }
+    if (code == "BSPC" || code == "BSPACE" || code == "BACKSPACE") {
         return "BSPC";
-    if (code == "DELETE" || code == "DEL")
+    }
+    if (code == "DELETE" || code == "DEL") {
         return "DEL";
-    if (code == "HOME")
+    }
+    if (code == "HOME") {
         return "HOME";
-    if (code == "END")
+    }
+    if (code == "END") {
         return "END";
-    if (code == "PGUP" || code == "PAGE_UP")
+    }
+    if (code == "PGUP" || code == "PAGE_UP") {
         return "PGUP";
-    if (code == "PGDOWN" || code == "PGDN" || code == "PAGE_DOWN")
+    }
+    if (code == "PGDOWN" || code == "PGDN" || code == "PAGE_DOWN") {
         return "PGDN";
-    if (code == "LEFT")
+    }
+    if (code == "LEFT") {
         return "LEFT";
-    if (code == "RIGHT")
+    }
+    if (code == "RIGHT") {
         return "RIGHT";
-    if (code == "UP")
+    }
+    if (code == "UP") {
         return "UP";
-    if (code == "DOWN")
+    }
+    if (code == "DOWN") {
         return "DOWN";
-    if (code == "LCTRL" || code == "LCTL" || code == "LEFT_CTRL")
+    }
+    if (code == "LCTRL" || code == "LCTL" || code == "LEFT_CTRL") {
         return "L_CTRL";
-    if (code == "RCTRL" || code == "RCTL" || code == "RIGHT_CTRL")
+    }
+    if (code == "RCTRL" || code == "RCTL" || code == "RIGHT_CTRL") {
         return "R_CTRL";
-    if (code == "LSHIFT" || code == "LSFT" || code == "LEFT_SHIFT")
+    }
+    if (code == "LSHIFT" || code == "LSFT" || code == "LEFT_SHIFT") {
         return "L_SHIFT";
-    if (code == "RSHIFT" || code == "RSFT" || code == "RIGHT_SHIFT")
+    }
+    if (code == "RSHIFT" || code == "RSFT" || code == "RIGHT_SHIFT") {
         return "R_SHIFT";
-    if (code == "LALT" || code == "LOPT" || code == "LEFT_ALT")
+    }
+    if (code == "LALT" || code == "LOPT" || code == "LEFT_ALT") {
         return "L_ALT";
-    if (code == "RALT" || code == "ROPT" || code == "ALGR" || code == "RIGHT_ALT")
+    }
+    if (code == "RALT" || code == "ROPT" || code == "ALGR" || code == "RIGHT_ALT") {
         return "R_ALT";
-    if (code == "LGUI" || code == "LCMD" || code == "LWIN" || code == "LEFT_GUI")
+    }
+    if (code == "LGUI" || code == "LCMD" || code == "LWIN" || code == "LEFT_GUI") {
         return "L_GUI";
-    if (code == "RGUI" || code == "RCMD" || code == "RWIN" || code == "RIGHT_GUI")
+    }
+    if (code == "RGUI" || code == "RCMD" || code == "RWIN" || code == "RIGHT_GUI") {
         return "R_GUI";
-    if (code == "MEH_T")
+    }
+    if (code == "MEH_T") {
         return "MEH";
-    if (code == "ALL_T")
+    }
+    if (code == "ALL_T") {
         return "HYPER";
-    if (code == "TRANSPARENT" || code == "TRNS")
+    }
+    if (code == "TRANSPARENT" || code == "TRNS") {
         return "▽";
-    if (code == "NO")
+    }
+    if (code == "NO") {
         return "---";
-    if (code == "AUDIO_MUTE")
+    }
+    if (code == "AUDIO_MUTE") {
         return "MUTE";
-    if (code == "AUDIO_VOL_UP")
+    }
+    if (code == "AUDIO_VOL_UP") {
         return "VOL+";
-    if (code == "AUDIO_VOL_DOWN")
+    }
+    if (code == "AUDIO_VOL_DOWN") {
         return "VOL-";
-    if (code == "MEDIA_PLAY_PAUSE")
+    }
+    if (code == "MEDIA_PLAY_PAUSE") {
         return "PLAY";
-    if (code == "MEDIA_NEXT_TRACK")
+    }
+    if (code == "MEDIA_NEXT_TRACK") {
         return "NEXT";
-    if (code == "MEDIA_PREV_TRACK")
+    }
+    if (code == "MEDIA_PREV_TRACK") {
         return "PREV";
-    if (code == "RGB_TOG")
+    }
+    if (code == "RGB_TOG") {
         return "RGB";
-    if (code == "RGB_VAI")
+    }
+    if (code == "RGB_VAI") {
         return "BRI+";
-    if (code == "RGB_VAD")
+    }
+    if (code == "RGB_VAD") {
         return "BRI-";
-    if (code == "RGB_MOD" || code == "RGB_MODE_FORWARD")
+    }
+    if (code == "RGB_MOD" || code == "RGB_MODE_FORWARD") {
         return "EFFECT";
-    if (code == "CW_TOGG" || code == "CAPS_WORD")
+    }
+    if (code == "CW_TOGG" || code == "CAPS_WORD") {
         return "CW";
-    if (code == "CAPS" || code == "CAPSLOCK" || code == "CAPS_LOCK")
+    }
+    if (code == "CAPS" || code == "CAPSLOCK" || code == "CAPS_LOCK") {
         return "CAPS";
-    if (code == "CALCULATOR")
+    }
+    if (code == "CALCULATOR") {
         return "CALC";
-    if (code == "PSCREEN" || code == "PSCR" || code == "PRINT_SCREEN")
+    }
+    if (code == "PSCREEN" || code == "PSCR" || code == "PRINT_SCREEN") {
         return "PRTSC";
-    if (code == "SYSTEM_POWER")
+    }
+    if (code == "SYSTEM_POWER") {
         return "PWR";
-    if (code == "SYSTEM_SLEEP")
+    }
+    if (code == "SYSTEM_SLEEP") {
         return "SLEEP";
+    }
     return std::string(code);
 }
 
-std::string determineCategory(std::string_view label, std::string_view holdLabel) {
+std::string_view determineCategory(std::string_view label, std::string_view holdLabel) {
     if (!holdLabel.empty()) {
         if (isLayerPrefix(holdLabel)) {
             return "layer";
@@ -253,13 +341,15 @@ std::string determineCategory(std::string_view label, std::string_view holdLabel
     }
     if (label.length() == 1) {
         char c = label[0];
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
             return "alpha";
-        if (c >= '0' && c <= '9')
+        }
+        if (c >= '0' && c <= '9') {
             return "number";
+        }
     }
-    if (label.starts_with("F") && label.length() >= 2 &&
-        std::isdigit(static_cast<unsigned char>(label[1]))) {
+    if (label.starts_with('F') && label.length() >= 2 &&
+        (std::isdigit(static_cast<unsigned char>(label[1])) != 0)) {
         return "fn";
     }
     if (label == "UP" || label == "DOWN" || label == "LEFT" || label == "RIGHT" ||
@@ -459,7 +549,7 @@ std::optional<KeymapData> fetchLayout(std::string_view hashId, std::string_view 
     }
 
     CURL *curl = curl_easy_init();
-    if (!curl) {
+    if (curl == nullptr) {
         LOG_ERROR("Failed to initialize libcurl");
         return std::nullopt;
     }

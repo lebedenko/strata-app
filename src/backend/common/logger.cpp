@@ -119,7 +119,7 @@ bool isSystemd() {
 }
 
 void logMessage(Level level, std::string_view message) {
-    std::lock_guard<std::mutex> lock(g_logMutex);
+    std::scoped_lock lock(g_logMutex);
 
     if (g_isSystemd) {
         // Systemd native stream priority prefix format: <N>message

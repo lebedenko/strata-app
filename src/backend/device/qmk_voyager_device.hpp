@@ -17,27 +17,27 @@ public:
                               std::string layoutRev = "latest");
     ~QmkVoyagerDevice() override;
 
-    std::string id() const override { return id_; }
-    DeviceType type() const override { return DeviceType::QmkVoyager; }
-    std::string name() const override { return name_; }
-    std::string deviceNode() const override { return deviceNode_; }
-    std::string buildId() const override {
+    [[nodiscard]] std::string id() const override { return id_; }
+    [[nodiscard]] DeviceType type() const override { return DeviceType::QmkVoyager; }
+    [[nodiscard]] std::string name() const override { return name_; }
+    [[nodiscard]] std::string deviceNode() const override { return deviceNode_; }
+    [[nodiscard]] std::string buildId() const override {
         if (!layoutHash_.empty()) {
             return layoutRev_.empty() ? layoutHash_ : (layoutHash_ + "_" + layoutRev_);
         }
         return buildId_;
     }
-    std::string layoutHash() const noexcept { return layoutHash_; }
-    std::string layoutRev() const noexcept { return layoutRev_; }
+    [[nodiscard]] const std::string &layoutHash() const noexcept { return layoutHash_; }
+    [[nodiscard]] const std::string &layoutRev() const noexcept { return layoutRev_; }
     void setLayoutRevision(std::string rev) { layoutRev_ = std::move(rev); }
 
-    DeviceCapability capabilities() const override {
+    [[nodiscard]] DeviceCapability capabilities() const override {
         return DeviceCapability::ActiveLayerNotify | DeviceCapability::ReadableKeymap |
                DeviceCapability::ControllableLayer | DeviceCapability::LightingControl |
                DeviceCapability::PhysicalKeyEvents;
     }
-    bool isOpen() const override { return fd_ >= 0; }
-    int fd() const override { return fd_; }
+    [[nodiscard]] bool isOpen() const override { return fd_ >= 0; }
+    [[nodiscard]] int fd() const override { return fd_; }
 
     bool open() override;
     void close() override;
@@ -53,10 +53,11 @@ public:
     bool updateBrightness(bool increase) override;
 
 private:
+    void closeDevice() noexcept;
     bool writeReport(std::span<const uint8_t> data);
     void handleReport(std::span<const uint8_t> data);
     bool readFrameWithTimeout(std::array<uint8_t, protocol::oryx::ReportSize> &outBuf,
-                              int timeoutMs);
+                              int timeoutMs) const;
 
     std::string deviceNode_;
     std::string name_;

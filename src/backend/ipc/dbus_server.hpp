@@ -16,16 +16,16 @@ namespace strata {
 
 class DBusServer {
 public:
-    static constexpr std::string_view SERVICE_NAME = "io.github.lebedenko.Strata";
-    static constexpr std::string_view MANAGER_PATH = "/io/github/lebedenko/Strata/Manager";
-    static constexpr std::string_view MANAGER_INTERFACE = "io.github.lebedenko.Strata.Manager1";
+    static constexpr const char *SERVICE_NAME = "io.github.lebedenko.Strata";
+    static constexpr const char *MANAGER_PATH = "/io/github/lebedenko/Strata/Manager";
+    static constexpr const char *MANAGER_INTERFACE = "io.github.lebedenko.Strata.Manager1";
 
     static constexpr std::string_view DEVICE_BASE_PATH = "/io/github/lebedenko/Strata/devices";
-    static constexpr std::string_view DEVICE_INTERFACE = "io.github.lebedenko.Strata.Device1";
-    static constexpr std::string_view KEYMAP_INTERFACE = "io.github.lebedenko.Strata.Keymap1";
-    static constexpr std::string_view LAYER_CONTROL_INTERFACE =
+    static constexpr const char *DEVICE_INTERFACE = "io.github.lebedenko.Strata.Device1";
+    static constexpr const char *KEYMAP_INTERFACE = "io.github.lebedenko.Strata.Keymap1";
+    static constexpr const char *LAYER_CONTROL_INTERFACE =
         "io.github.lebedenko.Strata.LayerControl1";
-    static constexpr std::string_view LIGHTING_INTERFACE = "io.github.lebedenko.Strata.Lighting1";
+    static constexpr const char *LIGHTING_INTERFACE = "io.github.lebedenko.Strata.Lighting1";
 
     struct Callbacks {
         std::function<std::vector<device::IDevice *>()> get_devices;

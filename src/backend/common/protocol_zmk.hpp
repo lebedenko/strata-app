@@ -37,8 +37,8 @@ struct LayerStateReport {
     uint8_t layerIndex{0};
     uint32_t layerState{0};
     uint8_t nameLen{0};
-    char name[MaxLayerNameLen]{0};
-    char buildId[BuildIdLen]{0};
+    std::array<char, MaxLayerNameLen> name{};
+    std::array<char, BuildIdLen> buildId{};
     uint8_t seq{0};
 };
 static_assert(sizeof(LayerStateReport) == RawReportSize, "LayerStateReport must be 32 bytes");
@@ -48,10 +48,10 @@ struct KeymapSummaryReport {
     uint8_t layerCount{0};
     uint8_t keysPerLayer{0};
     uint8_t defaultLayer{0};
-    char buildId[BuildIdLen]{0};
+    std::array<char, BuildIdLen> buildId{};
     uint8_t sensorsPerLayer{0};
     uint8_t seq{0};
-    uint8_t reserved[18]{0};
+    std::array<uint8_t, 18> reserved{};
 };
 static_assert(sizeof(KeymapSummaryReport) == RawReportSize, "KeymapSummaryReport must be 32 bytes");
 
@@ -60,10 +60,10 @@ struct LayerInfoReport {
     uint8_t layerIndex{0};
     uint8_t layerId{0};
     uint8_t nameLen{0};
-    char name[MaxLayerNameLen]{0};
+    std::array<char, MaxLayerNameLen> name{};
     uint8_t isActive{0};
     uint8_t seq{0};
-    uint8_t reserved[10]{0};
+    std::array<uint8_t, 10> reserved{};
 };
 static_assert(sizeof(LayerInfoReport) == RawReportSize, "LayerInfoReport must be 32 bytes");
 
@@ -71,11 +71,11 @@ struct LayerBindingReport {
     uint8_t msgType{MsgLayerBinding};
     uint8_t layerIndex{0};
     uint8_t bindingIndex{0};
-    char behaviorName[MaxBehaviorNameLen]{0};
+    std::array<char, MaxBehaviorNameLen> behaviorName{};
     uint32_t param1{0};
     uint32_t param2{0};
     uint8_t seq{0};
-    uint8_t reserved[8]{0};
+    std::array<uint8_t, 8> reserved{};
 };
 static_assert(sizeof(LayerBindingReport) == RawReportSize, "LayerBindingReport must be 32 bytes");
 
@@ -83,11 +83,11 @@ struct SensorBindingReport {
     uint8_t msgType{MsgSensorBinding};
     uint8_t layerIndex{0};
     uint8_t sensorIndex{0};
-    char behaviorName[MaxBehaviorNameLen]{0};
+    std::array<char, MaxBehaviorNameLen> behaviorName{};
     uint32_t param1{0};
     uint32_t param2{0};
     uint8_t seq{0};
-    uint8_t reserved[8]{0};
+    std::array<uint8_t, 8> reserved{};
 };
 static_assert(sizeof(SensorBindingReport) == RawReportSize, "SensorBindingReport must be 32 bytes");
 
@@ -96,18 +96,18 @@ struct CmdAckReport {
     uint8_t cmdType{0};
     uint8_t status{0};
     uint8_t seq{0};
-    uint8_t reserved[28]{0};
+    std::array<uint8_t, 28> reserved{};
 };
 static_assert(sizeof(CmdAckReport) == RawReportSize, "CmdAckReport must be 32 bytes");
 
 #pragma pack(pop)
 
-inline std::string cleanString(const char *buf, size_t maxLen) {
+inline std::string cleanString(std::string_view buf) {
     size_t len = 0;
-    while (len < maxLen && buf[len] != '\0') {
+    while (len < buf.size() && buf[len] != '\0') {
         ++len;
     }
-    return std::string(buf, len);
+    return std::string(buf.substr(0, len));
 }
 
 inline std::array<uint8_t, RawReportSize> makeGetCurrentLayerQuery(uint8_t seq = 0) {
@@ -160,8 +160,8 @@ makeSetLayerCommand(uint8_t layerIndex, bool lock, uint16_t leaseMs = 5000, uint
     buf[1] = layerIndex;
     buf[2] = lock ? 1 : 0;
     buf[3] = seq;
-    buf[4] = static_cast<uint8_t>(leaseMs & 0xFF);
-    buf[5] = static_cast<uint8_t>((leaseMs >> 8) & 0xFF);
+    buf[4] = static_cast<uint8_t>(static_cast<unsigned>(leaseMs) & 0xFFU);
+    buf[5] = static_cast<uint8_t>((static_cast<unsigned>(leaseMs) >> 8U) & 0xFFU);
     return buf;
 }
 

@@ -20,7 +20,7 @@ ZmkRawHidDevice::ZmkRawHidDevice(std::string deviceNode, std::string deviceName,
 }
 
 ZmkRawHidDevice::~ZmkRawHidDevice() {
-    close();
+    closeDevice();
 }
 
 bool ZmkRawHidDevice::open() {
@@ -39,10 +39,18 @@ bool ZmkRawHidDevice::open() {
 }
 
 void ZmkRawHidDevice::close() {
+    closeDevice();
+}
+
+void ZmkRawHidDevice::closeDevice() noexcept {
     if (fd_ >= 0) {
         ::close(fd_);
         fd_ = -1;
-        log::info("Closed HID device: {}", deviceNode_);
+        try {
+            log::info("Closed HID device: {}", deviceNode_);
+        } catch (...) {
+            std::fputs("Failed to log HID device closure\n", stderr);
+        }
     }
 }
 
@@ -67,7 +75,9 @@ void ZmkRawHidDevice::poll(std::chrono::milliseconds timeout) {
         return;
     }
 
-    if (ret > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+    if (ret > 0 && ((static_cast<unsigned>(pfd.revents) &
+                     (static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLHUP) |
+                      static_cast<unsigned>(POLLNVAL))) != 0)) {
         log::info("Device disconnected: {}", deviceNode_);
         close();
         if (onDisconnect_) {
@@ -76,7 +86,7 @@ void ZmkRawHidDevice::poll(std::chrono::milliseconds timeout) {
         return;
     }
 
-    if (ret > 0 && (pfd.revents & POLLIN)) {
+    if (ret > 0 && ((static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0)) {
         std::array<uint8_t, 64> buf{};
         ssize_t bytesRead = ::read(fd_, buf.data(), buf.size());
         if (bytesRead > 0) {
@@ -125,11 +135,11 @@ void ZmkRawHidDevice::handleReport(std::span<const uint8_t> data) {
     switch (msgType) {
     case protocol::MsgLayerState: {
         const auto *report = reinterpret_cast<const protocol::LayerStateReport *>(data.data());
-        std::string name = protocol::cleanString(report->name, protocol::MaxLayerNameLen);
+        std::string name = protocol::cleanString({report->name.data(), report->name.size()});
         if (name.empty()) {
             name = std::format("LAYER_{}", report->layerIndex);
         }
-        buildId_ = protocol::cleanString(report->buildId, protocol::BuildIdLen);
+        buildId_ = protocol::cleanString({report->buildId.data(), report->buildId.size()});
 
         log::debug("Layer update: idx={}, name='{}', mask=0x{:08x}, build='{}'", report->layerIndex,
                    name, report->layerState, buildId_);
@@ -142,7 +152,7 @@ void ZmkRawHidDevice::handleReport(std::span<const uint8_t> data) {
 
     case protocol::MsgKeymapSummary: {
         const auto *report = reinterpret_cast<const protocol::KeymapSummaryReport *>(data.data());
-        buildId_ = protocol::cleanString(report->buildId, protocol::BuildIdLen);
+        buildId_ = protocol::cleanString({report->buildId.data(), report->buildId.size()});
 
         KeymapSummary summary{
             .layerCount = report->layerCount,
@@ -165,7 +175,7 @@ void ZmkRawHidDevice::handleReport(std::span<const uint8_t> data) {
 
     case protocol::MsgLayerInfo: {
         const auto *report = reinterpret_cast<const protocol::LayerInfoReport *>(data.data());
-        std::string name = protocol::cleanString(report->name, protocol::MaxLayerNameLen);
+        std::string name = protocol::cleanString({report->name.data(), report->name.size()});
         if (name.empty()) {
             name = std::format("LAYER_{}", report->layerIndex);
         }
@@ -189,13 +199,17 @@ void ZmkRawHidDevice::handleReport(std::span<const uint8_t> data) {
     case protocol::MsgLayerBinding: {
         const auto *report = reinterpret_cast<const protocol::LayerBindingReport *>(data.data());
         std::string behavior =
-            protocol::cleanString(report->behaviorName, protocol::MaxBehaviorNameLen);
+            protocol::cleanString({report->behaviorName.data(), report->behaviorName.size()});
 
         KeyBinding binding{
             .pos = report->bindingIndex,
             .behavior = behavior,
             .param1 = report->param1,
             .param2 = report->param2,
+            .primaryLabel = {},
+            .secondaryLabel = {},
+            .category = {},
+            .tooltip = {},
         };
 
         log::debug("Layer binding: layer={}, pos={}, behavior='{}', p1=0x{:x}, p2=0x{:x}",
@@ -211,7 +225,7 @@ void ZmkRawHidDevice::handleReport(std::span<const uint8_t> data) {
     case protocol::MsgSensorBinding: {
         const auto *report = reinterpret_cast<const protocol::SensorBindingReport *>(data.data());
         std::string behavior =
-            protocol::cleanString(report->behaviorName, protocol::MaxBehaviorNameLen);
+            protocol::cleanString({report->behaviorName.data(), report->behaviorName.size()});
 
         SensorBinding binding{
             .sensorIndex = report->sensorIndex,

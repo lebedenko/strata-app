@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -18,12 +19,48 @@
 using namespace strata::protocol;
 
 void test_report_sizes() {
-    static_assert(sizeof(LayerStateReport) == RawReportSize, "LayerStateReport must be 32 bytes");
-    static_assert(sizeof(KeymapSummaryReport) == RawReportSize,
-                  "KeymapSummaryReport must be 32 bytes");
-    static_assert(sizeof(LayerInfoReport) == RawReportSize, "LayerInfoReport must be 32 bytes");
-    static_assert(sizeof(LayerBindingReport) == RawReportSize,
-                  "LayerBindingReport must be 32 bytes");
+    static_assert(sizeof(LayerStateReport) == 32);
+    static_assert(offsetof(LayerStateReport, msgType) == 0);
+    static_assert(offsetof(LayerStateReport, layerIndex) == 1);
+    static_assert(offsetof(LayerStateReport, layerState) == 2);
+    static_assert(offsetof(LayerStateReport, nameLen) == 6);
+    static_assert(offsetof(LayerStateReport, name) == 7);
+    static_assert(offsetof(LayerStateReport, buildId) == 23);
+    static_assert(offsetof(LayerStateReport, seq) == 31);
+
+    static_assert(sizeof(KeymapSummaryReport) == 32);
+    static_assert(offsetof(KeymapSummaryReport, buildId) == 4);
+    static_assert(offsetof(KeymapSummaryReport, sensorsPerLayer) == 12);
+    static_assert(offsetof(KeymapSummaryReport, seq) == 13);
+    static_assert(offsetof(KeymapSummaryReport, reserved) == 14);
+
+    static_assert(sizeof(LayerInfoReport) == 32);
+    static_assert(offsetof(LayerInfoReport, name) == 4);
+    static_assert(offsetof(LayerInfoReport, isActive) == 20);
+    static_assert(offsetof(LayerInfoReport, seq) == 21);
+    static_assert(offsetof(LayerInfoReport, reserved) == 22);
+
+    static_assert(sizeof(LayerBindingReport) == 32);
+    static_assert(offsetof(LayerBindingReport, behaviorName) == 3);
+    static_assert(offsetof(LayerBindingReport, param1) == 15);
+    static_assert(offsetof(LayerBindingReport, param2) == 19);
+    static_assert(offsetof(LayerBindingReport, seq) == 23);
+    static_assert(offsetof(LayerBindingReport, reserved) == 24);
+
+    static_assert(sizeof(SensorBindingReport) == 32);
+    static_assert(offsetof(SensorBindingReport, sensorIndex) == 2);
+    static_assert(offsetof(SensorBindingReport, behaviorName) == 3);
+    static_assert(offsetof(SensorBindingReport, param1) == 15);
+    static_assert(offsetof(SensorBindingReport, param2) == 19);
+    static_assert(offsetof(SensorBindingReport, seq) == 23);
+    static_assert(offsetof(SensorBindingReport, reserved) == 24);
+
+    static_assert(sizeof(CmdAckReport) == 32);
+    static_assert(offsetof(CmdAckReport, cmdType) == 1);
+    static_assert(offsetof(CmdAckReport, status) == 2);
+    static_assert(offsetof(CmdAckReport, seq) == 3);
+    static_assert(offsetof(CmdAckReport, reserved) == 4);
+
     std::cout << "[PASS] Struct sizes verified (32 bytes each)\n";
 }
 
@@ -54,15 +91,21 @@ void test_query_generation() {
     TEST_ASSERT(qSetLayer[1] == 3);
     TEST_ASSERT(qSetLayer[2] == 1);
     TEST_ASSERT(qSetLayer[3] == 7); // seq
-    uint16_t lease = static_cast<uint16_t>(qSetLayer[4] | (qSetLayer[5] << 8));
-    TEST_ASSERT(lease == 3000);
+    TEST_ASSERT(qSetLayer[4] == 0xB8);
+    TEST_ASSERT(qSetLayer[5] == 0x0B);
+    TEST_ASSERT(qSetLayer[6] == 0);
 
     auto qClearLayer = makeClearLayerCommand(8);
     TEST_ASSERT(qClearLayer.size() == RawReportSize);
     TEST_ASSERT(qClearLayer[0] == CmdClearLayer);
     TEST_ASSERT(qClearLayer[1] == 8);
 
-    static_assert(sizeof(CmdAckReport) == RawReportSize, "CmdAckReport must be 32 bytes");
+    const auto qSensor = makeGetSensorBindingQuery(4, 2, 99);
+    TEST_ASSERT(qSensor[0] == CmdGetSensorBinding);
+    TEST_ASSERT(qSensor[1] == 4);
+    TEST_ASSERT(qSensor[2] == 2);
+    TEST_ASSERT(qSensor[3] == 99);
+    TEST_ASSERT(qSensor[4] == 0);
 
     std::cout << "[PASS] Query generation verified\n";
 }
@@ -73,32 +116,36 @@ void test_report_parsing() {
     summaryReport.layerCount = 6;
     summaryReport.keysPerLayer = 48;
     summaryReport.defaultLayer = 0;
-    std::memcpy(summaryReport.buildId, "cd1b94f9", 8);
+    std::memcpy(summaryReport.buildId.data(), "cd1b94f9", 8);
 
     TEST_ASSERT(summaryReport.layerCount == 6);
     TEST_ASSERT(summaryReport.keysPerLayer == 48);
-    TEST_ASSERT(cleanString(summaryReport.buildId, 8) == "cd1b94f9");
+    TEST_ASSERT(cleanString({summaryReport.buildId.data(), 8}) == "cd1b94f9");
 
     LayerInfoReport infoReport{};
     infoReport.msgType = MsgLayerInfo;
     infoReport.layerIndex = 1;
     infoReport.layerId = 1;
     infoReport.isActive = 0;
-    std::memcpy(infoReport.name, "NUMBER", 6);
+    std::memcpy(infoReport.name.data(), "NUMBER", 6);
 
     TEST_ASSERT(infoReport.layerIndex == 1);
-    TEST_ASSERT(cleanString(infoReport.name, MaxLayerNameLen) == "NUMBER");
+    TEST_ASSERT(cleanString({infoReport.name.data(), MaxLayerNameLen}) == "NUMBER");
 
     LayerBindingReport bindingReport{};
     bindingReport.msgType = MsgLayerBinding;
     bindingReport.layerIndex = 0;
     bindingReport.bindingIndex = 0;
-    std::memcpy(bindingReport.behaviorName, "key_press", 9);
+    std::memcpy(bindingReport.behaviorName.data(), "key_press", 9);
     bindingReport.param1 = 458805;
     bindingReport.param2 = 0;
 
-    TEST_ASSERT(cleanString(bindingReport.behaviorName, MaxBehaviorNameLen) == "key_press");
+    TEST_ASSERT(cleanString({bindingReport.behaviorName.data(), MaxBehaviorNameLen}) ==
+                "key_press");
     TEST_ASSERT(bindingReport.param1 == 458805);
+
+    TEST_ASSERT(cleanString({summaryReport.buildId.data(), 3}) == "cd1");
+    TEST_ASSERT(cleanString({infoReport.name.data(), infoReport.name.size()}) == "NUMBER");
 
     std::cout << "[PASS] Report parsing verified\n";
 }
@@ -164,6 +211,11 @@ void test_capabilities() {
     TEST_ASSERT(hasCapability(caps, DeviceCapability::ActiveLayerNotify));
     TEST_ASSERT(hasCapability(caps, DeviceCapability::ControllableLayer));
     TEST_ASSERT(!hasCapability(caps, DeviceCapability::ReadableKeymap));
+
+    TEST_ASSERT(hasCapability(caps, DeviceCapability::ActiveLayerNotify |
+                                        DeviceCapability::ControllableLayer));
+    TEST_ASSERT(!hasCapability(caps, DeviceCapability::ActiveLayerNotify |
+                                         DeviceCapability::ReadableKeymap));
 
     caps |= DeviceCapability::LightingControl;
     TEST_ASSERT(hasCapability(caps, DeviceCapability::LightingControl));

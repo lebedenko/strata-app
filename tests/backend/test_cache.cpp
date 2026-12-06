@@ -35,12 +35,26 @@ int main() {
     data.summary.defaultLayer = 0;
     data.summary.buildId = "abcd1234";
 
-    strata::LayerInfo l0{0, 0, "QWERTY", true};
-    strata::LayerInfo l1{1, 1, "NUMBER", false};
+    strata::LayerInfo l0{.index = 0, .id = 0, .name = "QWERTY", .isActive = true};
+    strata::LayerInfo l1{.index = 1, .id = 1, .name = "NUMBER", .isActive = false};
     data.layers = {l0, l1};
 
-    strata::KeyBinding b0{.pos = 0, .behavior = "key_press", .param1 = 458805, .param2 = 0};
-    strata::KeyBinding b1{.pos = 1, .behavior = "key_press", .param1 = 458772, .param2 = 0};
+    strata::KeyBinding b0{.pos = 0,
+                          .behavior = "key_press",
+                          .param1 = 458805,
+                          .param2 = 0,
+                          .primaryLabel = {},
+                          .secondaryLabel = {},
+                          .category = {},
+                          .tooltip = {}};
+    strata::KeyBinding b1{.pos = 1,
+                          .behavior = "key_press",
+                          .param1 = 458772,
+                          .param2 = 0,
+                          .primaryLabel = {},
+                          .secondaryLabel = {},
+                          .category = {},
+                          .tooltip = {}};
     data.bindings[0] = {b0, b1};
 
     // Test save
@@ -71,7 +85,14 @@ int main() {
     std::cout << "[PASS] List cached builds\n";
 
     // Test update_bindings
-    strata::KeyBinding b2{.pos = 0, .behavior = "to_layer", .param1 = 1, .param2 = 0};
+    strata::KeyBinding b2{.pos = 0,
+                          .behavior = "to_layer",
+                          .param1 = 1,
+                          .param2 = 0,
+                          .primaryLabel = {},
+                          .secondaryLabel = {},
+                          .category = {},
+                          .tooltip = {}};
     bool updated = cache.update_bindings("eyelash_corne", "abcd1234", 1, {b2});
     TEST_ASSERT(updated);
 
@@ -90,7 +111,7 @@ int main() {
     std::cout << "[PASS] Remove cached build\n";
 
     // Test clear
-    cache.save(data);
+    TEST_ASSERT(cache.save(data));
     bool cleared = cache.clear();
     TEST_ASSERT(cleared);
     auto empty_builds = cache.list_cached_builds("eyelash_corne");

@@ -1,9 +1,13 @@
 #include <csignal>
 #include <cstdlib>
+#include <exception>
 #include <format>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <systemd/sd-bus.h>
@@ -12,9 +16,9 @@ using json = nlohmann::ordered_json;
 
 namespace {
 
-static volatile sig_atomic_t g_running = 1;
+volatile sig_atomic_t g_running = 1;
 
-void sigint_handler(int) {
+void sigint_handler(int /*unused*/) {
     g_running = 0;
 }
 
@@ -66,9 +70,9 @@ TargetInfo resolve_target(sd_bus *bus, std::string_view target_device) {
         int r = sd_bus_call_method(
             bus, "io.github.lebedenko.Strata", "/io/github/lebedenko/Strata/Manager",
             "io.github.lebedenko.Strata.Manager1", "GetActiveDevice", &error, &reply, "");
-        if (r >= 0 && reply) {
+        if (r >= 0 && (reply != nullptr)) {
             const char *path = nullptr;
-            if (sd_bus_message_read(reply, "o", &path) >= 0 && path) {
+            if (sd_bus_message_read(reply, "o", &path) >= 0 && (path != nullptr)) {
                 std::string_view p(path);
                 if (!p.empty() && p != "/") {
                     active_path = p;
@@ -84,10 +88,10 @@ TargetInfo resolve_target(sd_bus *bus, std::string_view target_device) {
             r = sd_bus_call_method(
                 bus, "io.github.lebedenko.Strata", "/io/github/lebedenko/Strata/Manager",
                 "io.github.lebedenko.Strata.Manager1", "GetDevices", &error, &reply, "");
-            if (r >= 0 && reply) {
+            if (r >= 0 && (reply != nullptr)) {
                 if (sd_bus_message_enter_container(reply, 'a', "o") >= 0) {
                     const char *first_dev = nullptr;
-                    if (sd_bus_message_read(reply, "o", &first_dev) > 0 && first_dev) {
+                    if (sd_bus_message_read(reply, "o", &first_dev) > 0 && (first_dev != nullptr)) {
                         active_path = first_dev;
                     }
                     sd_bus_message_exit_container(reply);
@@ -99,18 +103,18 @@ TargetInfo resolve_target(sd_bus *bus, std::string_view target_device) {
 
         if (!active_path.empty()) {
             return {
-                "io.github.lebedenko.Strata",
-                active_path,
-                "io.github.lebedenko.Strata.Device1",
-                "io.github.lebedenko.Strata.Keymap1",
+                .service = "io.github.lebedenko.Strata",
+                .path = active_path,
+                .device_iface = "io.github.lebedenko.Strata.Device1",
+                .keymap_iface = "io.github.lebedenko.Strata.Keymap1",
             };
         }
 
         return {
-            "io.github.lebedenko.Strata",
-            "/io/github/lebedenko/Strata/devices/none",
-            "io.github.lebedenko.Strata.Device1",
-            "io.github.lebedenko.Strata.Keymap1",
+            .service = "io.github.lebedenko.Strata",
+            .path = "/io/github/lebedenko/Strata/devices/none",
+            .device_iface = "io.github.lebedenko.Strata.Device1",
+            .keymap_iface = "io.github.lebedenko.Strata.Keymap1",
         };
     }
     std::string sanitized;
@@ -123,10 +127,10 @@ TargetInfo resolve_target(sd_bus *bus, std::string_view target_device) {
         }
     }
     return {
-        "io.github.lebedenko.Strata",
-        "/io/github/lebedenko/Strata/devices/" + sanitized,
-        "io.github.lebedenko.Strata.Device1",
-        "io.github.lebedenko.Strata.Keymap1",
+        .service = "io.github.lebedenko.Strata",
+        .path = "/io/github/lebedenko/Strata/devices/" + sanitized,
+        .device_iface = "io.github.lebedenko.Strata.Device1",
+        .keymap_iface = "io.github.lebedenko.Strata.Keymap1",
     };
 }
 
@@ -139,7 +143,7 @@ int cmd_devices(sd_bus *bus, bool as_json) {
                            "io.github.lebedenko.Strata.Manager1", "GetDevices", &error, &reply, "");
     if (r < 0) {
         std::cerr << "Failed to query devices from stratad: "
-                  << (error.message ? error.message : strerror(-r)) << "\n";
+                  << ((error.message != nullptr) ? error.message : strerror(-r)) << "\n";
         sd_bus_error_free(&error);
         return 1;
     }
@@ -152,8 +156,8 @@ int cmd_devices(sd_bus *bus, bool as_json) {
 
     std::vector<std::string> paths;
     const char *p = nullptr;
-    while ((r = sd_bus_message_read_basic(reply, 'o', &p)) > 0) {
-        if (p) {
+    while (sd_bus_message_read_basic(reply, 'o', static_cast<void *>(&p)) > 0) {
+        if (p != nullptr) {
             paths.emplace_back(p);
         }
     }
@@ -182,14 +186,14 @@ int cmd_status(sd_bus *bus, std::string_view target_device, bool as_json) {
                                target.device_iface.c_str(), "GetStatus", &error, &reply, "");
     if (r < 0) {
         std::cerr << "Failed to query status from stratad: "
-                  << (error.message ? error.message : strerror(-r)) << "\n";
+                  << ((error.message != nullptr) ? error.message : strerror(-r)) << "\n";
         sd_bus_error_free(&error);
         return 1;
     }
 
     const char *json_raw = nullptr;
     sd_bus_message_read(reply, "s", &json_raw);
-    json j = json::parse(json_raw ? json_raw : "{}");
+    json j = json::parse((json_raw != nullptr) ? json_raw : "{}");
     sd_bus_message_unref(reply);
     sd_bus_error_free(&error);
 
@@ -235,15 +239,15 @@ int cmd_layers(sd_bus *bus, std::string_view target_device, bool as_json) {
     int r = sd_bus_call_method(bus, target.service.c_str(), target.path.c_str(),
                                target.keymap_iface.c_str(), "GetLayers", &error, &reply, "");
     if (r < 0) {
-        std::cerr << "Failed to query layers: " << (error.message ? error.message : strerror(-r))
-                  << "\n";
+        std::cerr << "Failed to query layers: "
+                  << ((error.message != nullptr) ? error.message : strerror(-r)) << "\n";
         sd_bus_error_free(&error);
         return 1;
     }
 
     const char *json_raw = nullptr;
     sd_bus_message_read(reply, "s", &json_raw);
-    json j = json::parse(json_raw ? json_raw : "[]");
+    json j = json::parse((json_raw != nullptr) ? json_raw : "[]");
     sd_bus_message_unref(reply);
     sd_bus_error_free(&error);
 
@@ -282,15 +286,15 @@ int cmd_keymap(sd_bus *bus, std::string_view target_device, uint32_t layer_idx, 
                                target.keymap_iface.c_str(), "GetKeymap", &error, &reply, "ub",
                                layer_idx, refresh ? 1 : 0);
     if (r < 0) {
-        std::cerr << "Failed to get keymap: " << (error.message ? error.message : strerror(-r))
-                  << "\n";
+        std::cerr << "Failed to get keymap: "
+                  << ((error.message != nullptr) ? error.message : strerror(-r)) << "\n";
         sd_bus_error_free(&error);
         return 1;
     }
 
     const char *json_raw = nullptr;
     sd_bus_message_read(reply, "s", &json_raw);
-    json j = json::parse(json_raw ? json_raw : "{}");
+    json j = json::parse((json_raw != nullptr) ? json_raw : "{}");
     sd_bus_message_unref(reply);
     sd_bus_error_free(&error);
 
@@ -358,8 +362,8 @@ int cmd_cache(sd_bus *bus, std::string_view target_device, bool clear, bool as_j
         int r = sd_bus_call_method(bus, target.service.c_str(), target.path.c_str(),
                                    target.keymap_iface.c_str(), "ClearCache", &error, &reply, "");
         if (r < 0) {
-            std::cerr << "Failed to clear cache: " << (error.message ? error.message : strerror(-r))
-                      << "\n";
+            std::cerr << "Failed to clear cache: "
+                      << ((error.message != nullptr) ? error.message : strerror(-r)) << "\n";
             sd_bus_error_free(&error);
             return 1;
         }
@@ -373,20 +377,22 @@ int cmd_cache(sd_bus *bus, std::string_view target_device, bool clear, bool as_j
             json j = {{"cleared", ok != 0}};
             std::cout << j.dump(2) << "\n";
         } else {
-            std::cout << (ok ? "Keymap cache successfully cleared.\n" : "Failed to clear cache.\n");
+            std::cout << ((ok != 0) ? "Keymap cache successfully cleared.\n"
+                                    : "Failed to clear cache.\n");
         }
-        return ok ? 0 : 1;
+        return (ok != 0) ? 0 : 1;
     }
 
     // By default, show cache status from GetStatus
     return cmd_status(bus, target_device, as_json);
 }
 
-int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
-    bool as_json = (userdata != nullptr);
+int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error * /*unused*/) {
+    const bool as_json = *static_cast<const bool *>(userdata);
     const char *member = sd_bus_message_get_member(m);
-    if (!member)
+    if (member == nullptr) {
         return 0;
+    }
 
     std::string member_str(member);
 
@@ -400,14 +406,15 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
         if (as_json) {
             json j = {{"event", "layer_changed"},
                       {"index", idx},
-                      {"name", name ? name : ""},
+                      {"name", (name != nullptr) ? name : ""},
                       {"mask", mask},
-                      {"build_id", build ? build : ""}};
-            std::cout << j.dump() << std::endl;
+                      {"build_id", (build != nullptr) ? build : ""}};
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
-            std::cout << "[LayerChanged] index=" << idx << " name='" << (name ? name : "") << "'"
+            std::cout << "[LayerChanged] index=" << idx << " name='"
+                      << ((name != nullptr) ? name : "") << "'"
                       << " mask=0x" << std::hex << std::setfill('0') << std::setw(8) << mask
-                      << std::dec << " build=" << (build ? build : "") << "\n";
+                      << std::dec << " build=" << ((build != nullptr) ? build : "") << "\n";
         }
     } else if (member_str == "DeviceAdded") {
         const char *path = nullptr;
@@ -415,11 +422,13 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
         sd_bus_message_read(m, "os", &path, &id);
 
         if (as_json) {
-            json j = {{"event", "device_added"}, {"path", path ? path : ""}, {"id", id ? id : ""}};
-            std::cout << j.dump() << std::endl;
+            json j = {{"event", "device_added"},
+                      {"path", (path != nullptr) ? path : ""},
+                      {"id", (id != nullptr) ? id : ""}};
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
-            std::cout << "[DeviceAdded] id=" << (id ? id : "") << " path=" << (path ? path : "")
-                      << "\n";
+            std::cout << "[DeviceAdded] id=" << ((id != nullptr) ? id : "")
+                      << " path=" << ((path != nullptr) ? path : "") << "\n";
         }
     } else if (member_str == "DeviceRemoved") {
         const char *path = nullptr;
@@ -427,12 +436,13 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
         sd_bus_message_read(m, "os", &path, &id);
 
         if (as_json) {
-            json j = {
-                {"event", "device_removed"}, {"path", path ? path : ""}, {"id", id ? id : ""}};
-            std::cout << j.dump() << std::endl;
+            json j = {{"event", "device_removed"},
+                      {"path", (path != nullptr) ? path : ""},
+                      {"id", (id != nullptr) ? id : ""}};
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
-            std::cout << "[DeviceRemoved] id=" << (id ? id : "") << " path=" << (path ? path : "")
-                      << "\n";
+            std::cout << "[DeviceRemoved] id=" << ((id != nullptr) ? id : "")
+                      << " path=" << ((path != nullptr) ? path : "") << "\n";
         }
     } else if (member_str == "ActiveDeviceChanged") {
         const char *path = nullptr;
@@ -441,12 +451,12 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
 
         if (as_json) {
             json j = {{"event", "active_device_changed"},
-                      {"path", path ? path : ""},
-                      {"id", id ? id : ""}};
-            std::cout << j.dump() << std::endl;
+                      {"path", (path != nullptr) ? path : ""},
+                      {"id", (id != nullptr) ? id : ""}};
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
-            std::cout << "[ActiveDeviceChanged] id=" << (id ? id : "")
-                      << " path=" << (path ? path : "") << "\n";
+            std::cout << "[ActiveDeviceChanged] id=" << ((id != nullptr) ? id : "")
+                      << " path=" << ((path != nullptr) ? path : "") << "\n";
         }
     } else if (member_str == "KeyEvent") {
         uint8_t col = 0;
@@ -457,10 +467,10 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
         if (as_json) {
             json j = {
                 {"event", "key_event"}, {"col", col}, {"row", row}, {"pressed", pressed != 0}};
-            std::cout << j.dump() << std::endl;
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
             std::cout << "[KeyEvent] (" << static_cast<int>(col) << ", " << static_cast<int>(row)
-                      << ") " << (pressed ? "DOWN" : "UP") << "\n";
+                      << ") " << ((pressed != 0) ? "DOWN" : "UP") << "\n";
         }
     } else if (member_str == "KeymapLoaded") {
         const char *build = nullptr;
@@ -470,13 +480,14 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
 
         if (as_json) {
             json j = {{"event", "keymap_loaded"},
-                      {"build_id", build ? build : ""},
-                      {"source", src ? src : ""},
+                      {"build_id", (build != nullptr) ? build : ""},
+                      {"source", (src != nullptr) ? src : ""},
                       {"layers", layers}};
-            std::cout << j.dump() << std::endl;
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
-            std::cout << "[KeymapLoaded] source=" << (src ? src : "")
-                      << " build=" << (build ? build : "") << " layers=" << layers << "\n";
+            std::cout << "[KeymapLoaded] source=" << ((src != nullptr) ? src : "")
+                      << " build=" << ((build != nullptr) ? build : "") << " layers=" << layers
+                      << "\n";
         }
     } else if (member_str == "LayerBindingsLoaded") {
         uint32_t layer = 0;
@@ -485,7 +496,7 @@ int signal_callback(sd_bus_message *m, void *userdata, sd_bus_error *) {
 
         if (as_json) {
             json j = {{"event", "layer_bindings_loaded"}, {"layer", layer}, {"count", count}};
-            std::cout << j.dump() << std::endl;
+            std::cout << j.dump() << '\n' << std::flush;
         } else {
             std::cout << "[LayerBindingsLoaded] layer=" << layer << " count=" << count << "\n";
         }
@@ -498,9 +509,11 @@ int cmd_listen(sd_bus *bus, bool as_json) {
     signal(SIGINT, sigint_handler);
     signal(SIGTERM, sigint_handler);
 
-    int r =
-        sd_bus_match_signal(bus, nullptr, "io.github.lebedenko.Strata", nullptr, nullptr, nullptr,
-                            signal_callback, as_json ? reinterpret_cast<void *>(1) : nullptr);
+    sd_bus_slot *match = nullptr;
+    const int r = sd_bus_match_signal(bus, &match, "io.github.lebedenko.Strata", nullptr, nullptr,
+                                      nullptr, signal_callback, &as_json);
+    const std::unique_ptr<sd_bus_slot, decltype(&sd_bus_slot_unref)> registration(
+        match, sd_bus_slot_unref);
     if (r < 0) {
         std::cerr << "Failed to register signal listener: " << strerror(-r) << "\n";
         return 1;
@@ -510,7 +523,7 @@ int cmd_listen(sd_bus *bus, bool as_json) {
         std::cout << "Listening for Strata events on D-Bus (Press Ctrl+C to exit)...\n";
     }
 
-    while (g_running) {
+    while (g_running != 0) {
         int pr = sd_bus_process(bus, nullptr);
         if (pr < 0) {
             break;
@@ -525,7 +538,7 @@ int cmd_listen(sd_bus *bus, bool as_json) {
 
 } // namespace
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[]) try {
     if (argc < 2) {
         print_help(argv[0]);
         return 1;
@@ -553,16 +566,32 @@ int main(int argc, char *argv[]) {
             clear = true;
         } else if (arg == "--device" && i + 1 < argc) {
             target_device = argv[++i];
-        } else if (arg == "--layer" && i + 1 < argc) {
-            layer_idx = static_cast<uint32_t>(std::stoul(argv[++i]));
+        } else if (arg == "--layer") {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument("--layer requires an integer");
+            }
+            const std::string value = argv[++i];
+            size_t parsed = 0;
+            unsigned long layer = 0;
+            try {
+                layer = std::stoul(value, &parsed);
+            } catch (const std::logic_error &) {
+                throw std::invalid_argument("invalid --layer value: " + value);
+            }
+            if (parsed != value.size() || layer > std::numeric_limits<uint32_t>::max()) {
+                throw std::invalid_argument("invalid --layer value: " + value);
+            }
+            layer_idx = static_cast<uint32_t>(layer);
         } else if (arg == "-h" || arg == "--help") {
             print_help(argv[0]);
             return 0;
         }
     }
 
-    sd_bus *bus = connect_bus();
-    if (!bus) {
+    const std::unique_ptr<sd_bus, decltype(&sd_bus_flush_close_unref)> connection(
+        connect_bus(), sd_bus_flush_close_unref);
+    auto *bus = connection.get();
+    if (bus == nullptr) {
         return 1;
     }
 
@@ -585,6 +614,11 @@ int main(int argc, char *argv[]) {
         ret = 1;
     }
 
-    sd_bus_flush_close_unref(bus);
     return ret;
+} catch (const std::exception &error) {
+    std::cerr << "strata-cli: " << error.what() << '\n';
+    return 1;
+} catch (...) {
+    std::cerr << "strata-cli: unexpected error\n";
+    return 1;
 }

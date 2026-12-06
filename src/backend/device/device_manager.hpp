@@ -27,7 +27,7 @@ public:
     std::vector<IDevice *> allDevices() const;
 
     bool setActiveDevice(const std::string &id);
-    std::string activeDeviceId() const { return activeDeviceId_; }
+    const std::string &activeDeviceId() const { return activeDeviceId_; }
 
     static std::string sanitizeId(std::string_view id);
 

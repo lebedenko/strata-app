@@ -25,13 +25,13 @@ public:
         , name_(std::move(name))
         , caps_(caps) {}
 
-    std::string id() const override { return id_; }
-    DeviceType type() const override { return DeviceType::ZmkRawHid; }
-    std::string name() const override { return name_; }
-    std::string deviceNode() const override { return "/dev/hidraw_mock"; }
-    std::string buildId() const override { return "mock_build"; }
-    DeviceCapability capabilities() const override { return caps_; }
-    bool isOpen() const override { return isOpen_; }
+    [[nodiscard]] std::string id() const override { return id_; }
+    [[nodiscard]] DeviceType type() const override { return DeviceType::ZmkRawHid; }
+    [[nodiscard]] std::string name() const override { return name_; }
+    [[nodiscard]] std::string deviceNode() const override { return "/dev/hidraw_mock"; }
+    [[nodiscard]] std::string buildId() const override { return "mock_build"; }
+    [[nodiscard]] DeviceCapability capabilities() const override { return caps_; }
+    [[nodiscard]] bool isOpen() const override { return isOpen_; }
 
     bool open() override {
         isOpen_ = true;

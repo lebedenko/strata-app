@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -28,7 +29,7 @@ QmkVoyagerDevice::QmkVoyagerDevice(std::string deviceNode, std::string deviceNam
 }
 
 QmkVoyagerDevice::~QmkVoyagerDevice() {
-    close();
+    closeDevice();
 }
 
 bool QmkVoyagerDevice::open() {
@@ -50,11 +51,10 @@ bool QmkVoyagerDevice::open() {
         log::warn("Failed to write protocol version query to {}", deviceNode_);
     } else {
         std::array<uint8_t, protocol::oryx::ReportSize> resp{};
-        if (readFrameWithTimeout(resp, 500)) {
-            if (resp[0] == protocol::oryx::evt::GetProtocolVersion) {
-                uint8_t protoVer = resp[1];
-                log::info("Voyager reported protocol version: 0x{:02x}", protoVer);
-            }
+        if (readFrameWithTimeout(resp, 500) &&
+            (resp[0] == protocol::oryx::evt::GetProtocolVersion)) {
+            uint8_t protoVer = resp[1];
+            log::info("Voyager reported protocol version: 0x{:02x}", protoVer);
         }
     }
 
@@ -98,18 +98,29 @@ bool QmkVoyagerDevice::open() {
 }
 
 void QmkVoyagerDevice::close() {
+    closeDevice();
+}
+
+void QmkVoyagerDevice::closeDevice() noexcept {
     if (fd_ >= 0) {
-        auto disQuery = protocol::oryx::makeDisconnectQuery();
-        writeReport(disQuery);
+        try {
+            writeReport(protocol::oryx::makeDisconnectQuery());
+        } catch (...) {
+            std::fputs("Failed to send Voyager disconnect report\n", stderr);
+        }
 
         ::close(fd_);
         fd_ = -1;
-        log::info("Closed Voyager HID device: {}", deviceNode_);
+        try {
+            log::info("Closed Voyager HID device: {}", deviceNode_);
+        } catch (...) {
+            std::fputs("Failed to log HID device closure\n", stderr);
+        }
     }
 }
 
 bool QmkVoyagerDevice::readFrameWithTimeout(std::array<uint8_t, protocol::oryx::ReportSize> &outBuf,
-                                            int timeoutMs) {
+                                            int timeoutMs) const {
     if (fd_ < 0) {
         return false;
     }
@@ -119,7 +130,7 @@ bool QmkVoyagerDevice::readFrameWithTimeout(std::array<uint8_t, protocol::oryx::
     pfd.events = POLLIN;
 
     int ret = ::poll(&pfd, 1, timeoutMs);
-    if (ret > 0 && (pfd.revents & POLLIN)) {
+    if (ret > 0 && ((static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0)) {
         ssize_t n = ::read(fd_, outBuf.data(), outBuf.size());
         return n > 0;
     }
@@ -147,7 +158,9 @@ void QmkVoyagerDevice::poll(std::chrono::milliseconds timeout) {
         return;
     }
 
-    if (ret > 0 && (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+    if (ret > 0 && ((static_cast<unsigned>(pfd.revents) &
+                     (static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLHUP) |
+                      static_cast<unsigned>(POLLNVAL))) != 0)) {
         log::info("Voyager device disconnected: {}", deviceNode_);
         close();
         if (onDisconnect_) {
@@ -156,7 +169,7 @@ void QmkVoyagerDevice::poll(std::chrono::milliseconds timeout) {
         return;
     }
 
-    if (ret > 0 && (pfd.revents & POLLIN)) {
+    if (ret > 0 && ((static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0)) {
         std::array<uint8_t, 32> buf{};
         ssize_t bytesRead = ::read(fd_, buf.data(), buf.size());
         if (bytesRead > 0) {
@@ -181,7 +194,7 @@ void QmkVoyagerDevice::handleReport(std::span<const uint8_t> data) {
     case protocol::oryx::evt::Layer: {
         if (data.size() > 1) {
             activeLayer_ = data[1];
-            uint32_t mask = (1u << activeLayer_);
+            uint32_t mask = (1U << activeLayer_);
             std::string name = "Layer " + std::to_string(activeLayer_);
             log::info("Voyager active layer changed: {} (0x{:08x})", activeLayer_, mask);
             if (onLayerState_) {
