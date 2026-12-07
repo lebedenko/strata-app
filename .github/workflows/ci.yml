@@ -40,7 +40,12 @@ jobs:
           .tooling-venv/bin/pip install -r tooling/requirements.txt
           pacman -Q > installed-packages.txt
       - name: Level 2 checks
-        run: task check-lvl2
+        run: |
+          # Checkout only trusts the workspace in its temporary Git config.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$(pwd -P)"
+          task check-lvl2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
